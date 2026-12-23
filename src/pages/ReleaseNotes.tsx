@@ -499,7 +499,7 @@ function VersionList({
 
 // ── Page ─────────────────────────────────────────────────────────────
 
-export default function ReleaseNotes({ onNav, onLogout, isAdmin, onAdminClick }: Props) {
+export default function ReleaseNotes({ onNav, onLogout, isAdmin, isManager, onAdminClick }: Props) {
   const isMobile = useIsMobile();
   // 左側清單需要額外 ~232px；空間不夠時（含平板）只顯示時間軸
   const showList = useMediaQuery('(min-width: 1180px)');
@@ -607,7 +607,7 @@ export default function ReleaseNotes({ onNav, onLogout, isAdmin, onAdminClick }:
               </div>
               <div className="flex items-center gap-2">
                 <RnFilter value={filter} onChange={setFilter} all={allChanges} />
-                {isAdmin && (
+                {isManager && (
                   <button
                     onClick={() => setEditing(true)}
                     className="flex items-center gap-1.5 text-[13px] font-bold cursor-pointer flex-shrink-0"

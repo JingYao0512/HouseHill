@@ -120,7 +120,7 @@ export const priStyle: Record<Priority, ColorTriad> = {
 
 // 帳號角色（三層）
 export const roleStyle: Record<Role, ColorTriad> = {
-  admin: { color: T.red, bg: T.redBg, border: T.redBorder, label: '最高管理者' },
-  manager: { color: T.accentStrong, bg: T.accentBg, border: T.accentBorder, label: '一般管理者' },
+  admin: { color: T.red, bg: T.redBg, border: T.redBorder, label: '管理員' },
+  manager: { color: T.accentStrong, bg: T.accentBg, border: T.accentBorder, label: '開發者' },
   user: { color: T.textSec, bg: T.bg, border: T.border, label: '使用者' },
 };

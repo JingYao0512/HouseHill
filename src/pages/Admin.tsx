@@ -388,7 +388,7 @@ function RequestsPanel({ desktop }: { desktop: boolean }) {
       alert('密碼必須至少 8 字元');
       return;
     }
-    const asManager = window.confirm('要給予「一般管理者」權限嗎？\n確定＝一般管理者，取消＝一般使用者');
+    const asManager = window.confirm('要給予「開發者」權限嗎？\n確定＝開發者，取消＝使用者');
     setBusy(true);
     try {
       await approveAccountRequest(req.id, pw, asManager ? 'manager' : 'user');

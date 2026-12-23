@@ -30,6 +30,13 @@ import {
 import { useApi } from '../hooks/useApi';
 import type { PageId } from '../types';
 import { useIsMobile } from '../hooks/useMediaQuery';
+import RequirementSchedule, {
+  todayStr,
+  isOverdue,
+  isScheduled,
+  isUnscheduled,
+  lateDays,
+} from '../components/RequirementSchedule';
 
 interface Props {
   onNav: (id: PageId) => void;
@@ -49,22 +56,6 @@ const formatDate = (iso: string) => (iso ? iso.slice(0, 10) : '');
 const firstLine = (s: string) => (s || '（無內容）').split('\n')[0];
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 
-/** 本地日期 YYYY-MM-DD（不用 toISOString，避免 UTC 時差跨日） */
-function todayStr() {
-  const d = new Date();
-  const p = (n: number) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
-}
-
-/** 逾期：有預計完成日、已過期，且仍在「未評估／進行中」 */
-function isOverdue(r: Requirement, today = todayStr()) {
-  return (
-    !!r.due_date &&
-    r.due_date < today &&
-    (r.status === 'pending' || r.status === 'in-progress')
-  );
-}
-
 // ── Card ─────────────────────────────────────────────────────────────
 
 function SoftwareBadge({ value, size }: { value: string; size?: 'sm' | 'md' }) {
@@ -80,10 +71,13 @@ function SoftwareBadge({ value, size }: { value: string; size?: 'sm' | 'md' }) {
 function RequirementCard({
   req,
   onClick,
+  onSchedule,
   dense = false,
 }: {
   req: Requirement;
   onClick: () => void;
+  /** 有給就顯示「排入行程」按鈕（manager+，未排程清單用） */
+  onSchedule?: () => void;
   dense?: boolean;
 }) {
   const st = reqmtStatusOf(req.status);
@@ -115,8 +109,22 @@ function RequirementCard({
         <Badge color={st.color} bg={st.bg} border={st.border} size="sm">
           {st.label}
         </Badge>
+        {onSchedule && (
+          <button
+            onClick={(e) => {
+              e.stopPropagation();
+              onSchedule();
+            }}
+            className="px-2.5 py-[3px] text-[11px] font-bold text-accent rounded-[6px] cursor-pointer whitespace-nowrap"
+            style={{ background: T.accentBg, border: `1px solid ${T.accentBorder}` }}
+          >
+            📅 排入行程
+          </button>
+        )}
       </div>
       <div className="text-xs text-text-muted flex gap-x-4 gap-y-1 flex-wrap">
+        {req.requester && <span>來源：{req.requester}</span>}
+        {req.desired_date && <span>希望完成：{req.desired_date}</span>}
         {req.submitted_date && <span>提出：{req.submitted_date}</span>}
         {req.target_version && <span className="font-mono">版本：{req.target_version}</span>}
         {req.assignee && <span>負責：{req.assignee}</span>}
@@ -130,6 +138,7 @@ function RequirementCard({
             {overdue && '（逾期）'}
           </span>
         )}
+        {isUnscheduled(req) && <span style={{ color: T.amber }}>尚未排程</span>}
       </div>
     </div>
   );
@@ -167,6 +176,7 @@ function RequirementDetail({
   const pr = priStyle[req.priority] ?? priStyle.medium;
   const sw = softwareOf(req.software);
   const overdue = isOverdue(req);
+  const late = lateDays(req);
   return (
     <div>
       <button
@@ -188,7 +198,7 @@ function RequirementDetail({
           <span className="font-mono text-[11px] text-text-muted">{req.id}</span>
           <SoftwareBadge value={req.software} />
           <Badge color={pr.color} bg={pr.bg} border={pr.border}>
-            優先：{pr.label}
+            急迫性：{pr.label}
           </Badge>
           <Badge color={st.color} bg={st.bg} border={st.border}>
             {st.label}
@@ -226,26 +236,37 @@ function RequirementDetail({
         </div>
 
         <div className={`grid gap-x-6 gap-y-2 ${dense ? 'grid-cols-1' : 'grid-cols-2'}`}>
+          <DetailRow label="需求來源">{req.requester}</DetailRow>
           <DetailRow label="提出日期">{req.submitted_date}</DetailRow>
-          <DetailRow label="優先程度">{pr.label}</DetailRow>
-          <DetailRow label="版本">{req.target_version}</DetailRow>
-          <DetailRow label="軟體">{sw?.label}</DetailRow>
-          <DetailRow label="進度">{st.label}</DetailRow>
-          <DetailRow label="負責人">{req.assignee}</DetailRow>
-          <DetailRow label="開發編號">{req.dev_id}</DetailRow>
+          <DetailRow label="希望完成日">{req.desired_date}</DetailRow>
           <DetailRow label="預計完成日">
-            {req.due_date && (
+            {req.due_date ? (
               <span style={overdue ? { color: T.red, fontWeight: 700 } : undefined}>
                 {req.due_date}
                 {overdue && '（逾期）'}
+                {late > 0 && (
+                  <span style={{ color: T.amber, fontWeight: 600 }}>
+                    {' '}
+                    比希望日晚 {late} 天
+                  </span>
+                )}
               </span>
+            ) : (
+              isUnscheduled(req) && <span style={{ color: T.amber }}>尚未排程（待開發評估）</span>
             )}
           </DetailRow>
+          <DetailRow label="急迫性">{pr.label}</DetailRow>
+          <DetailRow label="軟體">{sw?.label}</DetailRow>
+          <DetailRow label="進度">{st.label}</DetailRow>
+          <DetailRow label="負責人">{req.assignee}</DetailRow>
+          <DetailRow label="版本">{req.target_version}</DetailRow>
+          <DetailRow label="開發編號">{req.dev_id}</DetailRow>
         </div>
         <div
           className="mt-4 pt-3 flex gap-4 text-[11px] text-text-muted"
           style={{ borderTop: `1px solid ${T.borderLight}` }}
         >
+          {req.created_by && <span>提出者：{req.created_by}</span>}
           <span>建立：{formatDate(req.created_at)}</span>
           <span>更新：{formatDate(req.updated_at)}</span>
         </div>
@@ -254,7 +275,7 @@ function RequirementDetail({
   );
 }
 
-// ── Create / Edit modal (manager+) ───────────────────────────────────
+// ── 提出 / 編輯 modal（提出：所有登入者；編輯：manager+）───────────────────────────────────
 
 const INPUT_CLS =
   'w-full text-[13px] text-text rounded-[8px] px-3 py-2 outline-none bg-white';
@@ -271,11 +292,16 @@ function Labeled({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
-/** 畫面上可編輯的 9 個欄位（舊欄位如提出人員、類型不再顯示，也不會被送出覆寫） */
+/** 提出者可填的欄位；其餘（進度、預計完成日…）由 manager 以上評估後填寫 */
+const SUBMITTER_FIELDS = ['content', 'requester', 'desired_date', 'priority', 'software'] as const;
+
+/** 畫面上可編輯的欄位（舊欄位如類型、備註不再顯示，也不會被送出覆寫） */
 type FormState = Required<
   Pick<
     RequirementInput,
     | 'content'
+    | 'requester'
+    | 'desired_date'
     | 'submitted_date'
     | 'priority'
     | 'target_version'
@@ -290,6 +316,8 @@ type FormState = Required<
 function initialForm(r?: Requirement): FormState {
   return {
     content: r?.content ?? '',
+    requester: r?.requester ?? '',
+    desired_date: r?.desired_date ?? '',
     submitted_date: r?.submitted_date ?? (r ? '' : todayStr()),
     priority: r?.priority ?? 'medium',
     target_version: r?.target_version ?? '',
@@ -304,11 +332,17 @@ function initialForm(r?: Requirement): FormState {
 function RequirementFormModal({
   mode,
   initial,
+  canManage,
+  focusDue = false,
   onClose,
   onSaved,
 }: {
   mode: 'create' | 'edit';
   initial?: Requirement;
+  /** manager+：可填「開發評估」區的欄位（進度、預計完成日…） */
+  canManage: boolean;
+  /** 開啟時把焦點放在預計完成日（從「排入行程」進來） */
+  focusDue?: boolean;
   onClose: () => void;
   onSaved: (req: Requirement) => void;
 }) {
@@ -326,10 +360,12 @@ function RequirementFormModal({
 
   const submit = async () => {
     if (!form.content.trim()) {
-      setError('「需求標題」為必填。');
+      setError('「需求內容」為必填。');
       return;
     }
-    let payload: RequirementInput = form;
+    let payload: RequirementInput = canManage
+      ? form
+      : Object.fromEntries(SUBMITTER_FIELDS.map((k) => [k, form[k]]));
     if (mode === 'edit') {
       // 只送有改動的欄位，避免把畫面上沒顯示的舊值（或格式不符的日期）覆寫掉
       payload = Object.fromEntries(
@@ -372,7 +408,7 @@ function RequirementFormModal({
           style={{ borderBottom: `1px solid ${T.border}` }}
         >
           <span className="text-[15px] font-bold text-text">
-            {mode === 'create' ? '新增需求' : '編輯需求'}
+            {mode === 'create' ? '提出需求' : '編輯需求'}
           </span>
           <button
             onClick={onClose}
@@ -383,17 +419,51 @@ function RequirementFormModal({
         </div>
 
         <div className="px-5 py-4 flex flex-col gap-3.5">
-          <Labeled label="需求標題（內容） *">
+          <Labeled label="需求內容 *">
             <textarea
               className={INPUT_CLS}
               style={{ ...inputStyle, minHeight: 96, resize: 'vertical' }}
               value={form.content}
               onChange={(e) => set('content', e.target.value)}
-              placeholder="描述需求內容…"
+              placeholder="描述需求內容…（第一行會當作標題）"
+              autoFocus={!focusDue}
             />
           </Labeled>
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <Labeled label="需求來源（通常是客戶名稱）">
+              <input
+                className={INPUT_CLS}
+                style={inputStyle}
+                value={form.requester}
+                maxLength={200}
+                onChange={(e) => set('requester', e.target.value)}
+                placeholder="例如 ○○醫院"
+              />
+            </Labeled>
+            <Labeled label="希望完成日">
+              <input
+                type="date"
+                className={INPUT_CLS}
+                style={inputStyle}
+                value={form.desired_date}
+                onChange={(e) => set('desired_date', e.target.value)}
+              />
+            </Labeled>
+            <Labeled label="急迫性">
+              <select
+                className={INPUT_CLS}
+                style={inputStyle}
+                value={form.priority}
+                onChange={(e) => set('priority', e.target.value as Priority)}
+              >
+                {PRIORITY_ORDER.map((p) => (
+                  <option key={p} value={p}>
+                    {priStyle[p].label}
+                  </option>
+                ))}
+              </select>
+            </Labeled>
             <Labeled label="軟體">
               <select
                 className={INPUT_CLS}
@@ -409,91 +479,100 @@ function RequirementFormModal({
                 ))}
               </select>
             </Labeled>
-            <Labeled label="優先程度">
-              <select
-                className={INPUT_CLS}
-                style={inputStyle}
-                value={form.priority}
-                onChange={(e) => set('priority', e.target.value as Priority)}
-              >
-                {PRIORITY_ORDER.map((p) => (
-                  <option key={p} value={p}>
-                    {priStyle[p].label}
-                  </option>
-                ))}
-              </select>
-            </Labeled>
-            <Labeled label="進度">
-              <select
-                className={INPUT_CLS}
-                style={inputStyle}
-                value={form.status}
-                onChange={(e) => set('status', e.target.value as ReqStatus)}
-              >
-                {legacyStatus && (
-                  <option value={orig.status} disabled>
-                    {reqmtStatusOf(orig.status).label}
-                  </option>
-                )}
-                {STATUS_ORDER.map((s) => (
-                  <option key={s} value={s}>
-                    {reqmtStatusStyle[s].label}
-                  </option>
-                ))}
-              </select>
-            </Labeled>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <Labeled label="提出日期">
-              <input
-                type="date"
-                className={INPUT_CLS}
-                style={inputStyle}
-                value={ISO_DATE.test(form.submitted_date) ? form.submitted_date : ''}
-                onChange={(e) => set('submitted_date', e.target.value)}
-              />
-              {badSubmitted && form.submitted_date === orig.submitted_date && (
-                <span className="block text-[11px] mt-1" style={{ color: T.amber }}>
-                  原值「{orig.submitted_date}」格式不正確；不修改就會保留原值。
-                </span>
-              )}
-            </Labeled>
-            <Labeled label="版本">
-              <input
-                className={INPUT_CLS}
-                style={inputStyle}
-                value={form.target_version}
-                onChange={(e) => set('target_version', e.target.value)}
-                placeholder="例如 1.8.3.0"
-              />
-            </Labeled>
-            <Labeled label="負責人">
-              <input
-                className={INPUT_CLS}
-                style={inputStyle}
-                value={form.assignee}
-                onChange={(e) => set('assignee', e.target.value)}
-              />
-            </Labeled>
-            <Labeled label="開發編號（JIRA）">
-              <input
-                className={INPUT_CLS}
-                style={inputStyle}
-                value={form.dev_id}
-                onChange={(e) => set('dev_id', e.target.value)}
-              />
-            </Labeled>
-            <Labeled label="預計完成日">
-              <input
-                type="date"
-                className={INPUT_CLS}
-                style={inputStyle}
-                value={form.due_date}
-                onChange={(e) => set('due_date', e.target.value)}
-              />
-            </Labeled>
-          </div>
+          {!canManage && (
+            <div
+              className="text-xs text-text-sec rounded-[8px] px-3 py-2"
+              style={{ background: T.accentBg, border: `1px solid ${T.accentBorder}` }}
+            >
+              送出後會先列在「未排程」；開發人員評估出預計完成日後，就會出現在行程表上。
+            </div>
+          )}
+
+          {canManage && (
+            <>
+              <div className="flex items-center gap-2 mt-1">
+                <span className="text-xs font-bold text-text">開發評估</span>
+                <span className="flex-1 h-px" style={{ background: T.border }} />
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <Labeled label="預計完成日（填了就排入行程表）">
+                  <input
+                    type="date"
+                    className={INPUT_CLS}
+                    style={inputStyle}
+                    value={form.due_date}
+                    autoFocus={focusDue}
+                    onChange={(e) => set('due_date', e.target.value)}
+                  />
+                  {form.desired_date && form.due_date > form.desired_date && (
+                    <span className="block text-[11px] mt-1" style={{ color: T.amber }}>
+                      晚於希望完成日 {form.desired_date}
+                    </span>
+                  )}
+                </Labeled>
+                <Labeled label="進度">
+                  <select
+                    className={INPUT_CLS}
+                    style={inputStyle}
+                    value={form.status}
+                    onChange={(e) => set('status', e.target.value as ReqStatus)}
+                  >
+                    {legacyStatus && (
+                      <option value={orig.status} disabled>
+                        {reqmtStatusOf(orig.status).label}
+                      </option>
+                    )}
+                    {STATUS_ORDER.map((s) => (
+                      <option key={s} value={s}>
+                        {reqmtStatusStyle[s].label}
+                      </option>
+                    ))}
+                  </select>
+                </Labeled>
+                <Labeled label="提出日期">
+                  <input
+                    type="date"
+                    className={INPUT_CLS}
+                    style={inputStyle}
+                    value={ISO_DATE.test(form.submitted_date) ? form.submitted_date : ''}
+                    onChange={(e) => set('submitted_date', e.target.value)}
+                  />
+                  {badSubmitted && form.submitted_date === orig.submitted_date && (
+                    <span className="block text-[11px] mt-1" style={{ color: T.amber }}>
+                      原值「{orig.submitted_date}」格式不正確；不修改就會保留原值。
+                    </span>
+                  )}
+                </Labeled>
+                <Labeled label="版本">
+                  <input
+                    className={INPUT_CLS}
+                    style={inputStyle}
+                    value={form.target_version}
+                    onChange={(e) => set('target_version', e.target.value)}
+                    placeholder="例如 1.8.3.0"
+                  />
+                </Labeled>
+                <Labeled label="負責人">
+                  <input
+                    className={INPUT_CLS}
+                    style={inputStyle}
+                    value={form.assignee}
+                    onChange={(e) => set('assignee', e.target.value)}
+                  />
+                </Labeled>
+                <Labeled label="開發編號（JIRA）">
+                  <input
+                    className={INPUT_CLS}
+                    style={inputStyle}
+                    value={form.dev_id}
+                    onChange={(e) => set('dev_id', e.target.value)}
+                  />
+                </Labeled>
+              </div>
+            </>
+          )}
 
           {error && <div className="text-xs text-red font-semibold">{error}</div>}
         </div>
@@ -514,7 +593,7 @@ function RequirementFormModal({
             disabled={saving}
             className="px-4 py-2 text-[13px] font-bold text-white bg-primary rounded-[8px] cursor-pointer border-0 disabled:opacity-60"
           >
-            {saving ? '儲存中…' : mode === 'create' ? '建立' : '儲存'}
+            {saving ? '儲存中…' : mode === 'create' ? '送出' : '儲存'}
           </button>
         </div>
       </div>
@@ -524,13 +603,13 @@ function RequirementFormModal({
 
 // ── Shared list logic ────────────────────────────────────────────────
 
-type ModalState = { mode: 'create' | 'edit'; req?: Requirement } | null;
+type ModalState = { mode: 'create' | 'edit'; req?: Requirement; focusDue?: boolean } | null;
 
 function matchReq(r: Requirement, q: string) {
   const s = q.toLowerCase();
-  return [r.content, r.id, r.assignee, r.dev_id, r.target_version]
-    .filter(Boolean)
-    .some((v) => v.toLowerCase().includes(s));
+  return [r.content, r.id, r.requester, r.assignee, r.dev_id, r.target_version].some(
+    (v) => !!v && v.toLowerCase().includes(s)
+  );
 }
 
 const matchSoftware = (r: Requirement, f: SoftwareFilter) =>
@@ -542,7 +621,7 @@ type SortKey = 'priority' | 'submitted' | 'due' | 'updated';
 type SortDir = 'asc' | 'desc';
 
 const SORT_LABEL: Record<SortKey, string> = {
-  priority: '優先程度',
+  priority: '急迫性',
   submitted: '提出日期',
   due: '預計完成日',
   updated: '更新日期',
@@ -629,9 +708,101 @@ function SortControl({
   );
 }
 
+// ── Views：行程表 / 未排程 / 全部 ────────────────────────────────────
+
+type View = 'schedule' | 'unscheduled' | 'all';
+
+const VIEW_LABEL: Record<View, string> = {
+  schedule: '行程表',
+  unscheduled: '未排程',
+  all: '全部需求',
+};
+const VIEWS = Object.keys(VIEW_LABEL) as View[];
+
+/** 未排程清單的順序：急迫性高 → 低，其次希望完成日早的在前（未填排最後），再其次最近更新 */
+function sortUnscheduled(list: Requirement[]): Requirement[] {
+  return [...list].sort((a, b) => {
+    const p = (PRIORITY_RANK[b.priority] ?? 0) - (PRIORITY_RANK[a.priority] ?? 0);
+    if (p !== 0) return p;
+    const ad = a.desired_date || '';
+    const bd = b.desired_date || '';
+    if (ad !== bd) {
+      if (!ad) return 1;
+      if (!bd) return -1;
+      return ad.localeCompare(bd);
+    }
+    return (b.updated_at || '').localeCompare(a.updated_at || '');
+  });
+}
+
+function ViewTabs({
+  view,
+  onView,
+  counts,
+  compact = false,
+}: {
+  view: View;
+  onView: (v: View) => void;
+  counts: Record<View, number>;
+  compact?: boolean;
+}) {
+  return (
+    <div
+      className="inline-flex rounded-[10px] p-[3px] flex-shrink-0"
+      style={{ background: T.borderLight, border: `1px solid ${T.border}` }}
+      role="tablist"
+    >
+      {VIEWS.map((v) => {
+        const active = view === v;
+        return (
+          <button
+            key={v}
+            role="tab"
+            aria-selected={active}
+            onClick={() => onView(v)}
+            className={`${compact ? 'text-xs px-2.5' : 'text-[13px] px-3.5'} py-1.5 rounded-[8px] font-semibold cursor-pointer border-0 whitespace-nowrap transition-all duration-150`}
+            style={{
+              background: active ? 'white' : 'transparent',
+              color: active ? T.text : T.textMuted,
+              boxShadow: active ? '0 1px 3px rgba(0,0,0,0.12)' : 'none',
+            }}
+          >
+            {VIEW_LABEL[v]}
+            <span
+              className="ml-1.5 text-[11px] font-bold"
+              style={{ color: active ? T.accent : T.textMuted }}
+            >
+              {counts[v]}
+            </span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+function ShowDoneToggle({
+  checked,
+  onChange,
+}: {
+  checked: boolean;
+  onChange: (v: boolean) => void;
+}) {
+  return (
+    <label className="flex items-center gap-1.5 text-xs text-text-sec font-medium cursor-pointer whitespace-nowrap">
+      <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} />
+      顯示已完成
+    </label>
+  );
+}
+
+const UNSCHEDULED_NOTE = '這些需求還沒有預計完成日，待開發人員評估後會排入行程表。';
+
 // ── Desktop ──────────────────────────────────────────────────────────
 
 function RequirementsDesktop({ onNav, onLogout, isAdmin, isManager, onAdminClick }: Props) {
+  const [view, setView] = useState<View>('schedule');
+  const [showDone, setShowDone] = useState(false);
   const [statusF, setStatusF] = useState<'all' | ReqStatus>('all');
   const [priorityF, setPriorityF] = useState<'all' | Priority>('all');
   const [softwareF, setSoftwareF] = useState<SoftwareFilter>('all');
@@ -656,29 +827,46 @@ function RequirementsDesktop({ onNav, onLogout, isAdmin, isManager, onAdminClick
   const stats = useMemo(
     () => [
       { label: '全部', val: reqs.length, color: T.text },
-      { label: '未評估', val: reqs.filter((r) => r.status === 'pending').length, color: T.amber },
       {
-        label: '進行中',
-        val: reqs.filter((r) => r.status === 'in-progress').length,
-        color: T.purple,
+        label: '已排程',
+        val: reqs.filter((r) => isScheduled(r) && r.status !== 'done').length,
+        color: T.accent,
       },
-      { label: '已完成', val: reqs.filter((r) => r.status === 'done').length, color: T.green },
+      { label: '未排程', val: reqs.filter(isUnscheduled).length, color: T.amber },
       { label: '逾期', val: overdueCount, color: T.red },
+      { label: '已完成', val: reqs.filter((r) => r.status === 'done').length, color: T.green },
     ],
     [reqs, overdueCount]
   );
 
-  const filtered = useMemo(() => {
-    const today = todayStr();
-    let base = reqs;
-    if (statusF !== 'all') base = base.filter((r) => r.status === statusF);
-    if (priorityF !== 'all') base = base.filter((r) => r.priority === priorityF);
-    if (softwareF !== 'all') base = base.filter((r) => matchSoftware(r, softwareF));
-    if (overdueOnly) base = base.filter((r) => isOverdue(r, today));
+  // 軟體／急迫性／搜尋對三個檢視都生效；進度與「只看逾期」只用在「全部需求」
+  const base = useMemo(() => {
+    let list = reqs;
+    if (priorityF !== 'all') list = list.filter((r) => r.priority === priorityF);
+    if (softwareF !== 'all') list = list.filter((r) => matchSoftware(r, softwareF));
     const q = query.trim();
-    if (q) base = base.filter((r) => matchReq(r, q));
-    return sortReqs(base, sortKey, sortDir);
-  }, [reqs, statusF, priorityF, softwareF, overdueOnly, query, sortKey, sortDir]);
+    if (q) list = list.filter((r) => matchReq(r, q));
+    return list;
+  }, [reqs, priorityF, softwareF, query]);
+
+  const scheduled = useMemo(
+    () => base.filter((r) => isScheduled(r) && (showDone || r.status !== 'done')),
+    [base, showDone]
+  );
+  const unscheduled = useMemo(() => sortUnscheduled(base.filter(isUnscheduled)), [base]);
+  const allList = useMemo(() => {
+    const today = todayStr();
+    let list = base;
+    if (statusF !== 'all') list = list.filter((r) => r.status === statusF);
+    if (overdueOnly) list = list.filter((r) => isOverdue(r, today));
+    return sortReqs(list, sortKey, sortDir);
+  }, [base, statusF, overdueOnly, sortKey, sortDir]);
+
+  const counts: Record<View, number> = {
+    schedule: scheduled.length,
+    unscheduled: unscheduled.length,
+    all: allList.length,
+  };
 
   const handleSearch = (q: string) => {
     setQuery(q);
@@ -693,6 +881,7 @@ function RequirementsDesktop({ onNav, onLogout, isAdmin, isManager, onAdminClick
   };
 
   const count = (n: number) => <span className="text-[11px] text-text-muted">{n}</span>;
+  const filtering = !!query.trim() || priorityF !== 'all' || softwareF !== 'all';
 
   return (
     <div className="w-full h-full flex flex-col bg-bg">
@@ -724,43 +913,15 @@ function RequirementsDesktop({ onNav, onLogout, isAdmin, isManager, onAdminClick
             <div className="text-xs text-text-sec font-medium">{s.label}</div>
           </div>
         ))}
-        {isManager && (
-          <button
-            onClick={() => setModal({ mode: 'create' })}
-            className="ml-auto flex items-center gap-1.5 px-4 py-[7px] bg-primary text-white border-0 rounded-[8px] text-[13px] font-bold cursor-pointer"
-          >
-            + 新增需求
-          </button>
-        )}
+        <button
+          onClick={() => setModal({ mode: 'create' })}
+          className="ml-auto flex items-center gap-1.5 px-4 py-[7px] bg-primary text-white border-0 rounded-[8px] text-[13px] font-bold cursor-pointer"
+        >
+          + 提出需求
+        </button>
       </div>
       <div className="flex flex-1 overflow-hidden">
         <aside className="w-[200px] bg-white border-r border-border px-2.5 py-4 flex-shrink-0 overflow-y-auto">
-          <SidebarLabel>進度</SidebarLabel>
-          <SidebarItem active={statusF === 'all'} onClick={() => setStatusF('all')}>
-            全部
-          </SidebarItem>
-          {STATUS_ORDER.map((s) => (
-            <SidebarItem
-              key={s}
-              active={statusF === s}
-              onClick={() => setStatusF(s)}
-              dotColor={reqmtStatusStyle[s].color}
-            >
-              {reqmtStatusStyle[s].label}
-            </SidebarItem>
-          ))}
-          <SidebarItem
-            active={overdueOnly}
-            onClick={() => setOverdueOnly((v) => !v)}
-            dotColor={T.red}
-            activeBg={T.redBg}
-            activeBorder={T.redBorder}
-            activeColor={T.red}
-            trailing={count(overdueCount)}
-          >
-            只看逾期
-          </SidebarItem>
-          <div className="h-px my-3" style={{ background: T.border }} />
           <SidebarLabel>軟體</SidebarLabel>
           <SidebarItem active={softwareF === 'all'} onClick={() => setSoftwareF('all')}>
             全部
@@ -786,7 +947,7 @@ function RequirementsDesktop({ onNav, onLogout, isAdmin, isManager, onAdminClick
             </SidebarItem>
           )}
           <div className="h-px my-3" style={{ background: T.border }} />
-          <SidebarLabel>優先程度</SidebarLabel>
+          <SidebarLabel>急迫性</SidebarLabel>
           <SidebarItem active={priorityF === 'all'} onClick={() => setPriorityF('all')}>
             全部
           </SidebarItem>
@@ -800,6 +961,36 @@ function RequirementsDesktop({ onNav, onLogout, isAdmin, isManager, onAdminClick
               {priStyle[p].label}
             </SidebarItem>
           ))}
+          {view === 'all' && (
+            <>
+              <div className="h-px my-3" style={{ background: T.border }} />
+              <SidebarLabel>進度</SidebarLabel>
+              <SidebarItem active={statusF === 'all'} onClick={() => setStatusF('all')}>
+                全部
+              </SidebarItem>
+              {STATUS_ORDER.map((s) => (
+                <SidebarItem
+                  key={s}
+                  active={statusF === s}
+                  onClick={() => setStatusF(s)}
+                  dotColor={reqmtStatusStyle[s].color}
+                >
+                  {reqmtStatusStyle[s].label}
+                </SidebarItem>
+              ))}
+              <SidebarItem
+                active={overdueOnly}
+                onClick={() => setOverdueOnly((v) => !v)}
+                dotColor={T.red}
+                activeBg={T.redBg}
+                activeBorder={T.redBorder}
+                activeColor={T.red}
+                trailing={count(overdueCount)}
+              >
+                只看逾期
+              </SidebarItem>
+            </>
+          )}
         </aside>
         <main className="flex-1 overflow-y-auto px-6 py-5">
           {loading && <LoadingState />}
@@ -815,36 +1006,71 @@ function RequirementsDesktop({ onNav, onLogout, isAdmin, isManager, onAdminClick
               />
             ) : (
               <>
-                <div className="flex items-center justify-between gap-3 mb-3.5">
-                  <span className="text-[17px] font-bold text-text">需求管理</span>
+                <div className="flex items-center justify-between gap-3 mb-4 flex-wrap">
+                  <ViewTabs view={view} onView={setView} counts={counts} />
                   <div className="flex items-center gap-2.5">
-                    <SortControl
-                      sortKey={sortKey}
-                      sortDir={sortDir}
-                      onKey={setSortKey}
-                      onDir={setSortDir}
-                    />
-                    <span className="text-xs text-text-muted whitespace-nowrap">
-                      {filtered.length} 筆
-                    </span>
+                    {view === 'schedule' && (
+                      <>
+                        <span className="text-xs text-text-muted whitespace-nowrap">
+                          今天 {todayStr()}
+                        </span>
+                        <ShowDoneToggle checked={showDone} onChange={setShowDone} />
+                      </>
+                    )}
+                    {view === 'all' && (
+                      <SortControl
+                        sortKey={sortKey}
+                        sortDir={sortDir}
+                        onKey={setSortKey}
+                        onDir={setSortDir}
+                      />
+                    )}
                   </div>
                 </div>
-                {filtered.length === 0 ? (
-                  <EmptyState
-                    title={query ? `找不到「${query}」的相關需求` : '目前沒有需求'}
-                    hint={
-                      query
-                        ? '請嘗試不同的關鍵字。'
-                        : isManager
-                        ? '可由右上角「新增需求」開始建立。'
-                        : '此篩選條件下沒有資料。'
-                    }
+
+                {view === 'schedule' && (
+                  <RequirementSchedule
+                    reqs={scheduled}
+                    onSelect={setSelected}
+                    emptyHint={filtering ? '此篩選條件下沒有已排程的需求。' : undefined}
                   />
-                ) : (
-                  filtered.map((req) => (
-                    <RequirementCard key={req.id} req={req} onClick={() => setSelected(req)} />
-                  ))
                 )}
+
+                {view === 'unscheduled' &&
+                  (unscheduled.length === 0 ? (
+                    <EmptyState
+                      title="沒有未排程的需求"
+                      hint={filtering ? '此篩選條件下沒有資料。' : '所有處理中的需求都已排入行程表。'}
+                    />
+                  ) : (
+                    <>
+                      <div className="text-xs text-text-muted mb-3">{UNSCHEDULED_NOTE}</div>
+                      {unscheduled.map((req) => (
+                        <RequirementCard
+                          key={req.id}
+                          req={req}
+                          onClick={() => setSelected(req)}
+                          onSchedule={
+                            isManager
+                              ? () => setModal({ mode: 'edit', req, focusDue: true })
+                              : undefined
+                          }
+                        />
+                      ))}
+                    </>
+                  ))}
+
+                {view === 'all' &&
+                  (allList.length === 0 ? (
+                    <EmptyState
+                      title={query ? `找不到「${query}」的相關需求` : '目前沒有需求'}
+                      hint={query ? '請嘗試不同的關鍵字。' : '可由右上角「提出需求」開始。'}
+                    />
+                  ) : (
+                    allList.map((req) => (
+                      <RequirementCard key={req.id} req={req} onClick={() => setSelected(req)} />
+                    ))
+                  ))}
               </>
             )
           )}
@@ -855,8 +1081,11 @@ function RequirementsDesktop({ onNav, onLogout, isAdmin, isManager, onAdminClick
         <RequirementFormModal
           mode={modal.mode}
           initial={modal.req}
+          canManage={!!isManager}
+          focusDue={modal.focusDue}
           onClose={() => setModal(null)}
           onSaved={(saved) => {
+            if (modal.mode === 'create') setView(saved.due_date ? 'schedule' : 'unscheduled');
             setModal(null);
             if (selected && selected.id === saved.id) setSelected(saved);
             reload();
@@ -869,7 +1098,12 @@ function RequirementsDesktop({ onNav, onLogout, isAdmin, isManager, onAdminClick
 
 // ── Mobile ───────────────────────────────────────────────────────────
 
+const MOBILE_SELECT_CLS =
+  'text-[11px] font-semibold text-text-sec rounded-[6px] bg-white outline-none cursor-pointer px-1.5 py-1';
+
 function RequirementsMobile({ onNav, onLogout, isAdmin, isManager, onAdminClick }: Props) {
+  const [view, setView] = useState<View>('schedule');
+  const [showDone, setShowDone] = useState(false);
   const [statusF, setStatusF] = useState<'all' | ReqStatus | 'overdue'>('all');
   const [softwareF, setSoftwareF] = useState<SoftwareFilter>('all');
   const [sortKey, setSortKey] = useState<SortKey>('updated');
@@ -883,14 +1117,28 @@ function RequirementsMobile({ onNav, onLogout, isAdmin, isManager, onAdminClick 
   );
   const reqs = data ?? [];
 
-  const filtered = useMemo(() => {
+  const base = useMemo(
+    () => (softwareF === 'all' ? reqs : reqs.filter((r) => matchSoftware(r, softwareF))),
+    [reqs, softwareF]
+  );
+  const scheduled = useMemo(
+    () => base.filter((r) => isScheduled(r) && (showDone || r.status !== 'done')),
+    [base, showDone]
+  );
+  const unscheduled = useMemo(() => sortUnscheduled(base.filter(isUnscheduled)), [base]);
+  const allList = useMemo(() => {
     const today = todayStr();
-    let base = reqs;
-    if (statusF === 'overdue') base = base.filter((r) => isOverdue(r, today));
-    else if (statusF !== 'all') base = base.filter((r) => r.status === statusF);
-    if (softwareF !== 'all') base = base.filter((r) => matchSoftware(r, softwareF));
-    return sortReqs(base, sortKey, sortDir);
-  }, [reqs, statusF, softwareF, sortKey, sortDir]);
+    let list = base;
+    if (statusF === 'overdue') list = list.filter((r) => isOverdue(r, today));
+    else if (statusF !== 'all') list = list.filter((r) => r.status === statusF);
+    return sortReqs(list, sortKey, sortDir);
+  }, [base, statusF, sortKey, sortDir]);
+
+  const counts: Record<View, number> = {
+    schedule: scheduled.length,
+    unscheduled: unscheduled.length,
+    all: allList.length,
+  };
 
   const renderResult = {
     match: (item: Requirement, q: string) => matchReq(item, q),
@@ -914,12 +1162,6 @@ function RequirementsMobile({ onNav, onLogout, isAdmin, isManager, onAdminClick 
     reload();
   };
 
-  const chips: { key: 'all' | ReqStatus | 'overdue'; label: string }[] = [
-    { key: 'all', label: '全部' },
-    ...STATUS_ORDER.map((s) => ({ key: s, label: reqmtStatusStyle[s].label })),
-    { key: 'overdue', label: '逾期' },
-  ];
-
   return (
     <div className="w-full h-full flex flex-col bg-bg font-sans relative">
       <TopBar />
@@ -934,7 +1176,7 @@ function RequirementsMobile({ onNav, onLogout, isAdmin, isManager, onAdminClick 
       <MobileSearchOverlay
         open={searchOpen}
         onClose={() => setSearchOpen(false)}
-        placeholder="搜尋需求內容、負責人、JIRA、版本…"
+        placeholder="搜尋需求內容、來源、負責人、JIRA、版本…"
         data={reqs}
         renderResult={renderResult}
       />
@@ -952,85 +1194,105 @@ function RequirementsMobile({ onNav, onLogout, isAdmin, isManager, onAdminClick 
       ) : (
         <>
           <div
-            className="bg-white px-3.5 py-2.5 flex gap-1.5 overflow-x-auto flex-shrink-0 no-scrollbar"
+            className="bg-white px-3.5 py-2.5 flex items-center justify-between gap-2 flex-shrink-0"
             style={{ borderBottom: `1px solid ${T.border}` }}
           >
-            {chips.map(({ key, label }) => {
-              const isActive = statusF === key;
-              const activeColor = key === 'overdue' ? T.red : T.primary;
-              return (
-                <button
-                  key={key}
-                  onClick={() => setStatusF(key)}
-                  className="rounded-[20px] text-xs font-semibold cursor-pointer whitespace-nowrap transition-all duration-150"
-                  style={{
-                    padding: '5px 14px',
-                    background: isActive ? activeColor : 'white',
-                    color: isActive ? 'white' : T.textMuted,
-                    border: `1px solid ${isActive ? activeColor : T.border}`,
-                  }}
-                >
-                  {label}
-                </button>
-              );
-            })}
+            <div className="overflow-x-auto no-scrollbar">
+              <ViewTabs view={view} onView={setView} counts={counts} compact />
+            </div>
+            <button
+              onClick={() => setModal({ mode: 'create' })}
+              className="flex items-center gap-1 px-3 py-1.5 bg-primary text-white border-0 rounded-[8px] text-xs font-bold cursor-pointer whitespace-nowrap flex-shrink-0"
+            >
+              + 提出
+            </button>
           </div>
           <main className="flex-1 overflow-y-auto px-3.5 pt-3 pb-20">
-            <div className="flex justify-between items-center gap-2 mb-2">
-              <span className="text-[15px] font-bold text-text">需求管理</span>
-              {isManager && (
-                <button
-                  onClick={() => setModal({ mode: 'create' })}
-                  className="flex items-center gap-1 px-3 py-1.5 bg-primary text-white border-0 rounded-[8px] text-xs font-bold cursor-pointer whitespace-nowrap"
-                >
-                  + 新增
-                </button>
+            {/* 篩選列：軟體對三個檢視都生效；進度與排序只用在「全部需求」 */}
+            <div className="flex items-center gap-1.5 mb-3 flex-wrap">
+              <select
+                value={softwareF}
+                onChange={(e) => setSoftwareF(e.target.value as SoftwareFilter)}
+                aria-label="軟體"
+                className={MOBILE_SELECT_CLS}
+                style={{ border: `1px solid ${T.border}` }}
+              >
+                <option value="all">軟體：全部</option>
+                {SOFTWARE_ORDER.map((s) => (
+                  <option key={s} value={s}>
+                    軟體：{softwareStyle[s].label}
+                  </option>
+                ))}
+                <option value="unset">軟體：未指定</option>
+              </select>
+              {view === 'schedule' && <ShowDoneToggle checked={showDone} onChange={setShowDone} />}
+              {view === 'all' && (
+                <>
+                  <select
+                    value={statusF}
+                    onChange={(e) => setStatusF(e.target.value as typeof statusF)}
+                    aria-label="進度"
+                    className={MOBILE_SELECT_CLS}
+                    style={{ border: `1px solid ${T.border}` }}
+                  >
+                    <option value="all">進度：全部</option>
+                    {STATUS_ORDER.map((s) => (
+                      <option key={s} value={s}>
+                        進度：{reqmtStatusStyle[s].label}
+                      </option>
+                    ))}
+                    <option value="overdue">只看逾期</option>
+                  </select>
+                  <SortControl
+                    sortKey={sortKey}
+                    sortDir={sortDir}
+                    onKey={setSortKey}
+                    onDir={setSortDir}
+                    compact
+                  />
+                </>
               )}
-            </div>
-            {/* 軟體篩選與排序獨立一列，避免窄螢幕與標題／新增鈕擠在一起 */}
-            <div className="flex items-center justify-between gap-2 mb-3 flex-wrap">
-              <div className="flex items-center gap-1.5">
-                <select
-                  value={softwareF}
-                  onChange={(e) => setSoftwareF(e.target.value as SoftwareFilter)}
-                  aria-label="軟體"
-                  className="text-[11px] font-semibold text-text-sec rounded-[6px] bg-white outline-none cursor-pointer px-1.5 py-1"
-                  style={{ border: `1px solid ${T.border}` }}
-                >
-                  <option value="all">軟體：全部</option>
-                  {SOFTWARE_ORDER.map((s) => (
-                    <option key={s} value={s}>
-                      軟體：{softwareStyle[s].label}
-                    </option>
-                  ))}
-                  <option value="unset">軟體：未指定</option>
-                </select>
-                <SortControl
-                  sortKey={sortKey}
-                  sortDir={sortDir}
-                  onKey={setSortKey}
-                  onDir={setSortDir}
-                  compact
-                />
-              </div>
-              <span className="text-[11px] text-text-muted whitespace-nowrap">
-                {filtered.length} 筆
-              </span>
             </div>
             {loading && <LoadingState />}
             {error && <ErrorState message={error} onRetry={reload} />}
-            {!loading && !error && filtered.length === 0 && (
-              <EmptyState
-                title="目前沒有需求"
-                hint={
-                  statusF === 'all' && softwareF === 'all' ? '尚無需求資料。' : '此篩選下沒有資料。'
-                }
-              />
+            {!loading && !error && view === 'schedule' && (
+              <RequirementSchedule reqs={scheduled} onSelect={setSelected} dense />
             )}
             {!loading &&
               !error &&
-              filtered.map((req) => (
-                <RequirementCard key={req.id} req={req} onClick={() => setSelected(req)} dense />
+              view === 'unscheduled' &&
+              (unscheduled.length === 0 ? (
+                <EmptyState title="沒有未排程的需求" hint="處理中的需求都已排入行程表。" />
+              ) : (
+                <>
+                  <div className="text-[11px] text-text-muted mb-2.5">{UNSCHEDULED_NOTE}</div>
+                  {unscheduled.map((req) => (
+                    <RequirementCard
+                      key={req.id}
+                      req={req}
+                      onClick={() => setSelected(req)}
+                      onSchedule={
+                        isManager ? () => setModal({ mode: 'edit', req, focusDue: true }) : undefined
+                      }
+                      dense
+                    />
+                  ))}
+                </>
+              ))}
+            {!loading &&
+              !error &&
+              view === 'all' &&
+              (allList.length === 0 ? (
+                <EmptyState
+                  title="目前沒有需求"
+                  hint={
+                    statusF === 'all' && softwareF === 'all' ? '尚無需求資料。' : '此篩選下沒有資料。'
+                  }
+                />
+              ) : (
+                allList.map((req) => (
+                  <RequirementCard key={req.id} req={req} onClick={() => setSelected(req)} dense />
+                ))
               ))}
           </main>
         </>
@@ -1042,8 +1304,11 @@ function RequirementsMobile({ onNav, onLogout, isAdmin, isManager, onAdminClick 
         <RequirementFormModal
           mode={modal.mode}
           initial={modal.req}
+          canManage={!!isManager}
+          focusDue={modal.focusDue}
           onClose={() => setModal(null)}
           onSaved={(saved) => {
+            if (modal.mode === 'create') setView(saved.due_date ? 'schedule' : 'unscheduled');
             setModal(null);
             if (selected && selected.id === saved.id) setSelected(saved);
             reload();

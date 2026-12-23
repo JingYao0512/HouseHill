@@ -41,7 +41,7 @@ export const auth = {
     localStorage.removeItem(USERNAME_KEY);
     localStorage.removeItem(ROLE_KEY);
   },
-  // admin = 最高管理者；manager = 一般管理者（含 admin），可管理內容。
+  // admin = 管理員（帳號管理）；manager = 開發者（含 admin），可編輯內容。
   isAdmin(): boolean {
     return readRole() === 'admin';
   },
@@ -350,14 +350,15 @@ export const deleteIssueAttachment = (issueId: string, filename: string) =>
   );
 
 // ── Requirements (需求管理) ──────────────────────────────────────────
-// 讀取開放給登入者；建立/更新/刪除限 manager 以上（後端 @manager_required，否則回 403）。
+// 讀取與提出（建立）開放給登入者；更新/刪除限 manager 以上（後端 @manager_required，否則回 403）。
+// 一般使用者提出時後端只收：內容、需求來源、希望完成日、急迫性、軟體。
 // App 是主檔：Excel 匯入只新增需求，之後的進度、負責人、預計完成日都在 App 裡維護。
 
 export type RequirementStatus = 'pending' | 'in-progress' | 'done' | 'on-hold' | 'rejected';
 export type RequirementPriority = 'high' | 'medium' | 'low';
 export type RequirementSoftware = 'human' | 'vet' | 'hcr' | 'viewer';
 
-/** 畫面顯示/編輯的 9 個欄位 */
+/** 畫面顯示/編輯的欄位 */
 export interface Requirement {
   id: string;
   /** 需求標題（內容） */
@@ -373,8 +374,14 @@ export interface Requirement {
   assignee: string;
   /** 開發編號（JIRA） */
   dev_id: string;
-  /** 預計完成日 YYYY-MM-DD */
+  /** 預計完成日 YYYY-MM-DD；開發端評估後填寫。有值＝已排入行程表 */
   due_date: string;
+  /** 需求來源（通常是客戶名稱）；舊資料可能沒有此欄 */
+  requester?: string;
+  /** 希望完成日 YYYY-MM-DD；提出者填寫。舊資料可能沒有此欄 */
+  desired_date?: string;
+  /** 建立者帳號（後端寫入，不可修改） */
+  created_by?: string;
   /** 匯入來源標記（由匯入寫入，UI 不顯示、不可修改） */
   source_file?: string;
   imported_at?: string;
@@ -391,7 +398,10 @@ export interface RequirementStats {
 }
 
 export type RequirementInput = Partial<
-  Omit<Requirement, 'id' | 'created_at' | 'updated_at' | 'source_file' | 'imported_at'>
+  Omit<
+    Requirement,
+    'id' | 'created_at' | 'updated_at' | 'source_file' | 'imported_at' | 'created_by'
+  >
 >;
 
 export const fetchRequirements = (
