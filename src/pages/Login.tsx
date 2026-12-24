@@ -115,7 +115,7 @@ const registerFields = [
   { label: '電子信箱', ph: 'user@hospital.com', span: 2, mono: false, name: 'email' },
   { label: '所屬單位', ph: '放射科', span: 1, mono: false, name: 'dept' },
   { label: '職稱', ph: '放射科醫師', span: 1, mono: false, name: 'title' },
-  { label: '申請原因', ph: '需要查閱 Ridge 軟體設定指引', span: 2, mono: false, area: true, name: 'reason' },
+  { label: '申請原因', ph: '需要查閱 XRESTA 軟體設定指引', span: 2, mono: false, area: true, name: 'reason' },
 ] as const;
 
 type RegisterFieldName = (typeof registerFields)[number]['name'];
@@ -345,7 +345,7 @@ function LoginDesktop({ onLogin, notice }: Props) {
                   申請帳號
                 </div>
                 <div className="text-[13px] text-text-muted">
-                  填寫資料後送出申請，待管理員審核通過後，系統將以 Email 通知
+                  送出後由管理員審核，請記下申請的使用者名稱。
                 </div>
               </div>
               <div
@@ -354,7 +354,7 @@ function LoginDesktop({ onLogin, notice }: Props) {
               >
                 <span className="flex-shrink-0">ℹ️</span>
                 <span>
-                  申請後由管理員審核，通常於 1–2 個工作天內完成。帳號僅限醫療院所內部人員使用。
+                  帳號僅限醫療院所內部人員使用。若要查詢進度，請聯絡管理員。
                 </span>
               </div>
               <div className="grid grid-cols-2 gap-x-4">
@@ -423,9 +423,7 @@ function LoginDesktop({ onLogin, notice }: Props) {
               </div>
               <div className="text-xl font-extrabold text-text mb-2">申請已送出</div>
               <div className="text-sm text-text-muted leading-[1.7] max-w-[320px] mx-auto mb-7">
-                您的帳號申請已成功送出，管理員將於 1–2 個工作天內審核。
-                <br />
-                審核結果將寄送至您填寫的電子信箱。
+                請聯絡管理員，提供使用者名稱以確認審核結果與登入方式。
               </div>
               <button
                 onClick={() => {
@@ -572,7 +570,7 @@ function LoginMobile({ onLogin, notice }: Props) {
                   className="rounded-lg px-3 py-2 mb-3.5 text-xs leading-relaxed"
                   style={{ background: '#f0f9ff', border: '1px solid #bae6fd', color: '#0369a1' }}
                 >
-                  📋 申請後由管理員審核，審核通過後將寄送通知信件
+                  送出後由管理員審核，請記下申請的使用者名稱。
                 </div>
                 {(
                   [
@@ -635,9 +633,7 @@ function LoginMobile({ onLogin, notice }: Props) {
                 </div>
                 <div className="text-[17px] font-extrabold text-text mb-2">申請已送出</div>
                 <div className="text-[13px] text-text-muted leading-[1.7] mb-5">
-                  管理員將於 1–2 個工作天內審核，
-                  <br />
-                  結果將寄送至您的信箱。
+                  請聯絡管理員，提供使用者名稱以確認審核結果與登入方式。
                 </div>
                 <button
                   onClick={() => {

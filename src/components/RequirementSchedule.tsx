@@ -20,7 +20,7 @@ export const isOpen = (r: Requirement) => r.status !== 'done' && r.status !== 'r
 export const isScheduled = (r: Requirement) => !!r.due_date && r.status !== 'rejected';
 
 /** 未排程：還在處理中，但尚未評估出預計完成日 */
-export const isUnscheduled = (r: Requirement) => !r.due_date && isOpen(r);
+export const isUnscheduled = (r: Requirement) => !r.due_date && isOpen(r) && r.status !== 'on-hold';
 
 /** 逾期：有預計完成日、已過期，且仍在「未評估／進行中」 */
 export function isOverdue(r: Requirement, today = todayStr()) {

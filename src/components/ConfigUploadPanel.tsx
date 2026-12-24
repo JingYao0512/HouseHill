@@ -126,6 +126,13 @@ function PreviewCard({
         <StatTile label="內容變更" value={d.changed} color={T.accent} />
       </div>
 
+      {preview.references_checked === false && <Notice tone="warn">無法讀取知識庫，尚未核對引用。</Notice>}
+      {!!preview.reference_warnings?.length && <Notice tone="warn">
+        <strong>新設定檔中有 {preview.reference_warnings.length} 處文章引用需確認</strong>
+        {preview.reference_warnings.map(w => <div key={w.slug + w.key} className="break-words">
+          {w.title} · {w.key} · {w.matches ? `有 ${w.matches} 個同名設定` : '找不到設定'}
+        </div>)}
+      </Notice>}
       {unchanged && <Notice tone="info">內容與目前使用中的設定完全相同。</Notice>}
       {d.sheets_added.length > 0 && (
         <Notice tone="info">新增分頁：{d.sheets_added.join('、')}</Notice>

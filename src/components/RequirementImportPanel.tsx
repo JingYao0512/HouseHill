@@ -84,13 +84,13 @@ function Report({
   onToggle: (ref: string) => void;
 }) {
   const [showAllNew, setShowAllNew] = useState(false);
-  const changedDups = report.duplicates.filter((d) => d.diffs.length > 0);
+  const changedDups = report.duplicates;
   const newRows = showAllNew ? report.new : report.new.slice(0, NEW_ROWS_PREVIEW);
 
   return (
     <>
       <div className="text-[12px] break-all" style={{ color: T.textMuted }}>
-        {report.source_file} · Excel 有效列 {report.rows_total} 筆 · 資料庫現有 {report.existing_total} 筆
+        {report.source_file} · 讀入 {report.rows_total + report.skipped_rows} 列 · 略過 {report.skipped_rows} 列 · 有效 {report.rows_total} 筆 · 資料庫現有 {report.existing_total} 筆
       </div>
       {report.sheets.length > 0 && (
         <div className="flex items-center gap-1.5 flex-wrap mt-2 text-[12px]" style={{ color: T.textSec }}>
@@ -114,7 +114,7 @@ function Report({
       <div className="grid grid-cols-2 md:grid-cols-4 gap-2 mt-3">
         <StatTile label="將新增" value={report.new.length} color={T.green} />
         <StatTile label="已存在（略過）" value={report.duplicates.length} color={T.textSec} />
-        <StatTile label="疑似重複" value={report.similar.length} color={T.amber} />
+        <StatTile label="待確認" value={report.similar.length} color={T.amber} />
         <StatTile
           label="提示（未猜測）"
           value={report.warnings.length + report.notes.length}
@@ -124,10 +124,10 @@ function Report({
 
       {report.similar.length > 0 && (
         <>
-          <SectionTitle hint="內容與既有需求的相似度達 85% 以上，預設不匯入。確定是不同的需求才勾選。">
-            疑似重複
+          <SectionTitle hint="跨產品同文或相似度達 85% 的項目預設略過。確認需要分開追蹤才勾選，已存在的需求會保留原進度。">
+            待確認
           </SectionTitle>
-          {report.similar.map(({ row, existing, score }) => {
+          {report.similar.map(({ row, existing, score, reason }) => {
             const checked = include.has(row.ref);
             return (
               <label
@@ -150,15 +150,15 @@ function Report({
                     <RefTag sheet={row.sheet} row={row.excel_row} />
                     <Badge size="sm" color={T.amber} bg={T.amberBg} border={T.amberBorder}>
                       {/* 無條件捨去：只差一個字的內容不應顯示成 100% */}
-                      相似度 {Math.floor(score * 100)}%
+                      {reason === 'cross_product' ? '跨產品同文' : `相似度 ${Math.min(99, Math.floor(score * 100))}%`}
                     </Badge>
                   </span>
                 </div>
                 <div className="grid md:grid-cols-2 gap-2 mt-2">
                   {(
                     [
-                      ['Excel 內容', row.content],
-                      [`既有需求（${statusLabel(existing.status)}）`, existing.content],
+                      [`待匯入 · ${softwareOf(row.software)?.label}`, row.content],
+                      [`${existing.ref || "既有需求"} · ${softwareOf(existing.software)?.label || "未指定產品"}（${statusLabel(existing.status)}）`, existing.content],
                     ] as [string, string][]
                   ).map(([k, v]) => (
                     <div
@@ -211,7 +211,7 @@ function Report({
 
       {report.notes.length > 0 && (
         <>
-          <SectionTitle hint="分頁名稱必須是已知的軟體（人醫、獸醫、Human、Vet、HCR、Viewer），否則整頁不匯入。">
+          <SectionTitle hint="若要匯入，請指定軟體或將分頁改名為「人醫」等已知名稱，並在第一列加入「內容」欄。">
             略過的分頁
           </SectionTitle>
           <ul
@@ -221,6 +221,7 @@ function Report({
             {report.notes.map((n) => (
               <li key={n.sheet}>
                 「{n.sheet}」：{n.message}
+                {n.unknown && !n.mappable && '。缺少「內容」或「需求標題」表頭，請修正後重新上傳。'}
               </li>
             ))}
           </ul>
@@ -251,7 +252,7 @@ function Report({
       {changedDups.length > 0 && (
         <details className="mt-5">
           <summary className="cursor-pointer text-[13px] font-bold text-text select-none">
-            已存在、但 Excel 有不同資訊（{changedDups.length}）
+            同產品同文，已略過（{changedDups.length}）
           </summary>
           <div className="text-[11px] mt-1 mb-2 leading-[1.6]" style={{ color: T.textMuted }}>
             App 是主檔，匯入不會修改既有需求。若 Excel 的資訊較新，請到需求管理頁手動調整。
@@ -266,7 +267,7 @@ function Report({
                   {d.row.sheet} 第 {d.row.excel_row} 列
                 </span>{' '}
                 <span className="text-text">{d.row.content.slice(0, 40)}</span>
-                <div>差異：{d.diffs.join('；')}</div>
+                {!!d.diffs.length && <div>差異：{d.diffs.join('；')}</div>}
               </li>
             ))}
           </ul>
@@ -290,7 +291,8 @@ export default function RequirementImportPanel({
   const [result, setResult] = useState<RequirementImportResult | null>(null);
   const seq = useRef(0);
 
-  const pick = async (f: File) => {
+  const [mapping, setMapping] = useState<Record<string, string>>({});
+  const pick = async (f: File, next: Record<string, string> = {}) => {
     const id = ++seq.current;
     setFile(f);
     setReport(null);
@@ -299,8 +301,13 @@ export default function RequirementImportPanel({
     setResult(null);
     setBusy('preview');
     try {
-      const r = await previewRequirementImport(f);
-      if (id === seq.current) setReport(r);
+      const r = await previewRequirementImport(f, next);
+      if (id !== seq.current) return;
+      setMapping({
+        ...Object.fromEntries(r.notes.filter(n => n.mappable).map(n => [n.sheet, ''])),
+        ...next,
+      });
+      setReport(r);
     } catch (e) {
       if (id === seq.current) {
         setError(errMsg(e));
@@ -329,12 +336,12 @@ export default function RequirementImportPanel({
   };
 
   const confirm = async () => {
-    if (!file) return;
+    if (!file || !report) return;
     const id = ++seq.current;
     setBusy('save');
     setError(null);
     try {
-      const res = await commitRequirementImport(file, [...include].sort());
+      const res = await commitRequirementImport(file, [...include].sort(), mapping, report.new.map(r => r.ref));
       if (id !== seq.current) return;
       setResult(res);
       setFile(null);
@@ -360,7 +367,8 @@ export default function RequirementImportPanel({
         <Notice tone="success">
           已從「{result.source_file}」新增 {result.created} 筆需求。
           {result.skipped_duplicate > 0 && <>已存在的 {result.skipped_duplicate} 筆未匯入。</>}
-          {result.skipped_similar > 0 && <>未勾選的疑似重複 {result.skipped_similar} 筆未匯入。</>}{' '}
+          {result.skipped_similar > 0 && <>未勾選的待確認項目 {result.skipped_similar} 筆未匯入。</>}{' '}
+          {result.skipped_rows > 0 && <>另略過 {result.skipped_rows} 列。</>}
           <button
             onClick={onOpenRequirements}
             className="font-bold underline bg-transparent border-0 cursor-pointer p-0"
@@ -385,10 +393,25 @@ export default function RequirementImportPanel({
       {report && file && (
         <Card className="mt-4">
           <div className="text-[13px] font-bold text-text mb-0.5">匯入前確認</div>
-          <Report report={report} include={include} onToggle={toggle} />
+          <fieldset disabled={busy === 'save'}>
+            {Object.keys(mapping).length > 0 && <div className="bg-amber-50 rounded-lg p-3 my-3 text-xs">
+              <p>以下分頁無法從名稱判斷產品。變更選項會重新預覽，請重新勾選待確認項目。</p>
+              {Object.entries(mapping).map(([sheet, value]) =>
+                <label key={sheet} className="flex items-center gap-3 mt-2">
+                  <span className="break-all">{sheet}</span>
+                  <select className="bg-white p-1.5 rounded border border-border" value={value}
+                    aria-label={sheet + ' 的軟體'} onChange={e => pick(file, {...mapping, [sheet]: e.target.value})}>
+                    <option value="">略過這張分頁</option>
+                    {['human','vet','viewer','hcr'].map(sw =>
+                      <option key={sw} value={sw}>{softwareOf(sw)?.label}</option>)}
+                  </select>
+                </label>)}
+            </div>}
+            <Report report={report} include={include} onToggle={toggle} />
+          </fieldset>
           {toCreate === 0 && (
             <Notice tone="info">
-              沒有需要新增的資料。{report.similar.length > 0 && '如要匯入疑似重複的列，請勾選後再確認。'}
+              沒有需要新增的資料。{report.similar.length > 0 && '如要匯入待確認的列，請勾選後再確認。'}
             </Notice>
           )}
           <div className="flex gap-2 mt-4 flex-wrap">

@@ -1,4 +1,8 @@
-import { useState, useMemo } from 'react';
+import { ConfigReferences } from '../components/ConfigReferences';
+import { useRecordDetail } from '../hooks/useHashRoute';
+import { useViewState } from '../hooks/useViewState';
+import MissingDetail from '../components/MissingDetail';
+import { useEffect, useState, useMemo } from 'react';
 import { TopBar } from '../components/TopBar';
 import { NavHeader } from '../components/NavHeader';
 import { MobileNav } from '../components/MobileNav';
@@ -14,10 +18,10 @@ import {
   addIssueComment,
   fetchIssueAttachments,
   deleteIssueAttachment,
-  issueAttachmentUrl,
+  fetchIssueAttachment,
   ApiError,
   type Issue,
-  type ArticleAttachment,
+  type IssueAttachment,
 } from '../api';
 import { useApi } from '../hooks/useApi';
 import type { PageId } from '../types';
@@ -459,97 +463,111 @@ function IssueTable({
 
 // ── 附件 ─────────────────────────────────────────────────────────────
 
-/** 顯示回報附件：圖片給縮圖，其他給下載連結。刪除限 manager 以上。 */
-function IssueAttachments({ issueId, canDelete }: { issueId: string; canDelete?: boolean }) {
-  const { data, loading, reload } = useApi<ArticleAttachment[]>(
-    (signal) => fetchIssueAttachments(issueId, signal),
-    [issueId]
-  );
-  const files = data ?? [];
-  if (loading || files.length === 0) return null;
+function AttachmentLink({ issueId, file }: { issueId: string; file: IssueAttachment }) {
+  const name = file.display_name || file.name;
+  const [preview, setPreview] = useState('');
+  const [error, setError] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [attempt, setAttempt] = useState(0);
 
-  const remove = async (name: string) => {
-    if (!window.confirm(`確定移除附件「${name}」？`)) return;
+  useEffect(() => {
+    if (!file.is_image) return;
+    const controller = new AbortController();
+    let url = '';
+    setError(false);
+    fetchIssueAttachment(issueId, file.name, controller.signal)
+      .then((blob) => {
+        if (controller.signal.aborted) return;
+        // 僅允許點開點陣圖，其他內容只能下載。
+        if (!/^image\/(png|jpeg|gif|webp|bmp)$/i.test(blob.type)) {
+          setError(true);
+          return;
+        }
+        url = URL.createObjectURL(blob);
+        setPreview(url);
+      })
+      .catch(() => { if (!controller.signal.aborted) setError(true); });
+    return () => {
+      controller.abort();
+      if (url) URL.revokeObjectURL(url);
+    };
+  }, [issueId, file.name, file.is_image, attempt]);
+
+  const download = async () => {
+    setBusy(true);
     try {
-      await deleteIssueAttachment(issueId, name);
+      const blob = await fetchIssueAttachment(issueId, file.name);
+      const link = document.createElement('a');
+      link.href = URL.createObjectURL(blob);
+      link.download = name;
+      link.click();
+      window.setTimeout(URL.revokeObjectURL.bind(URL, link.href), 1000);
+      if (!file.is_image) setError(false);
+    } catch {
+      setError(true);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="flex flex-col items-start gap-1 min-w-0 text-xs">
+      {file.is_image && !error && (preview ? (
+        <a href={preview} target="_blank" rel="noreferrer" title="放大圖片">
+          <img src={preview} alt={name} onError={() => setError(true)}
+            className="w-24 h-24 rounded-lg object-cover border border-border" />
+        </a>
+      ) : <span>載入圖片中…</span>)}
+      {error && (file.is_image ? (
+        <button className="text-red" onClick={() => { setPreview(''); setAttempt(attempt + 1); }}>
+          預覽失敗，重試
+        </button>
+      ) : <span role="alert" className="text-red">下載失敗，請再試一次</span>)}
+      {preview && !error ? (
+        <a className="text-accent-strong break-all" href={preview} download={name}>{name}</a>
+      ) : (
+        <button disabled={busy} onClick={download}
+          className="text-accent-strong text-left break-all disabled:opacity-50">
+          {busy ? '下載中…' : name}
+        </button>
+      )}
+      <span className="text-text-sec">{file.size_display}</span>
+    </div>
+  );
+}
+
+function IssueAttachments({ issueId, canDelete }: { issueId: string; canDelete?: boolean }) {
+  const { data, loading, error, reload } = useApi(
+    (signal) => fetchIssueAttachments(issueId, signal), [issueId]
+  );
+  if (loading) return <div className="text-xs mt-3 text-text-sec">正在讀取附件…</div>;
+  if (error) return <ErrorState message="附件清單載入失敗" onRetry={reload} />;
+  if (!data?.length) return null;
+
+  const remove = async (file: IssueAttachment) => {
+    if (!window.confirm(`確定移除附件「${file.display_name || file.name}」？`)) return;
+    try {
+      await deleteIssueAttachment(issueId, file.name);
       reload();
     } catch (e) {
-      alert(`移除失敗：${e instanceof ApiError ? e.message : (e as Error).message}`);
+      alert(`移除失敗：${(e as Error).message}`);
     }
   };
 
   return (
     <div className="mt-4">
-      <div className="text-[11px] font-bold mb-2" style={{ color: T.textMuted }}>
-        附件 · {files.length}
-      </div>
+      <div className="text-xs font-bold mb-2 text-text-sec">附件 · {data.length}</div>
       <div className="flex flex-wrap gap-2">
-        {files.map((f) =>
-          f.is_image ? (
-            <div key={f.name} className="relative" style={{ width: 96, height: 96 }}>
-              <a href={issueAttachmentUrl(issueId, f.name)} target="_blank" rel="noreferrer">
-                <img
-                  src={issueAttachmentUrl(issueId, f.name)}
-                  alt={f.name}
-                  className="w-full h-full"
-                  style={{ objectFit: 'cover', borderRadius: 8, border: `1px solid ${T.border}` }}
-                />
-              </a>
-              {canDelete && (
-                <button
-                  onClick={() => remove(f.name)}
-                  title="移除附件"
-                  className="absolute flex items-center justify-center cursor-pointer border-0 text-white"
-                  style={{
-                    top: 4,
-                    right: 4,
-                    width: 22,
-                    height: 22,
-                    borderRadius: '50%',
-                    background: 'rgba(15,23,42,0.65)',
-                    fontSize: 12,
-                    lineHeight: 1,
-                  }}
-                >
-                  ×
-                </button>
-              )}
-            </div>
-          ) : (
-            <div
-              key={f.name}
-              className="flex items-center gap-2"
-              style={{
-                background: T.surface,
-                border: `1px solid ${T.border}`,
-                borderRadius: 8,
-                padding: '7px 10px',
-              }}
-            >
-              <a
-                href={issueAttachmentUrl(issueId, f.name)}
-                target="_blank"
-                rel="noreferrer"
-                className="text-[13px]"
-                style={{ color: T.accentStrong }}
-              >
-                {f.name}
-              </a>
-              <span className="text-[11px]" style={{ color: T.textMuted }}>
-                {f.size_display}
-              </span>
-              {canDelete && (
-                <button
-                  onClick={() => remove(f.name)}
-                  className="border-0 bg-transparent cursor-pointer text-sm leading-none"
-                  style={{ color: T.textMuted }}
-                >
-                  ×
-                </button>
-              )}
-            </div>
-          )
-        )}
+        {data.map((file) => (
+          <div key={file.name} className="flex items-start gap-2 max-w-full p-2 border border-border rounded-lg">
+            <AttachmentLink issueId={issueId} file={file} />
+            {canDelete && (
+              <button onClick={() => remove(file)} title="移除附件"
+                aria-label={`移除附件 ${file.display_name || file.name}`}
+                className="text-text-sec text-lg w-7 h-7 hover:bg-red-bg rounded-md shrink-0">×</button>
+            )}
+          </div>
+        ))}
       </div>
     </div>
   );
@@ -639,7 +657,7 @@ function IssueDetail({
           <span>建立：{formatDate(issue.created_at)}</span>
           <span>更新：{formatDate(issue.updated_at)}</span>
           {issue.related_config_key && (
-            <span style={{ fontFamily: MONO }}>參數：{issue.related_config_key}</span>
+            <ConfigReferences names={[issue.related_config_key]} />
           )}
         </div>
         <div
@@ -793,15 +811,16 @@ function IssueCollection({
 
 export default function Issues({ onNav, onCreate, onLogout, isAdmin, isManager, onAdminClick }: Props) {
   const isMobile = useIsMobile();
-  const [filter, setFilter] = useState<Filter>('all');
-  const [query, setQuery] = useState('');
-  const [selected, setSelected] = useState<Issue | null>(null);
+  const [filter, setFilter] = useViewState<Filter>('filter', 'all');
+  const [query, setQuery] = useViewState('query', '');
   const [searchOpen, setSearchOpen] = useState(false);
   const [view, setView] = useIssueView(
     isMobile ? 'hh-issue-view-mobile' : 'hh-issue-view-desktop'
   );
   const { data, loading, error, reload } = useApi<Issue[]>((signal) => fetchIssues({}, signal), []);
   const issues = data ?? [];
+  const { selected, setSelected, back, missing } = useRecordDetail('issues', issues);
+  const missingDetail = <MissingDetail name="回報" back={back} />;
 
   const stats = useMemo(
     () => [
@@ -832,8 +851,7 @@ export default function Issues({ onNav, onCreate, onLogout, isAdmin, isManager, 
   }, [issues, filter, query]);
 
   /** 狀態更新/留言後，同步詳細頁與列表，避免要重新整理才看得到。 */
-  const handleUpdated = (updated: Issue) => {
-    setSelected(updated);
+  const handleUpdated = () => {
     reload();
   };
 
@@ -895,11 +913,11 @@ export default function Issues({ onNav, onCreate, onLogout, isAdmin, isManager, 
           data={issues}
           renderResult={renderResult}
         />
-        {selected ? (
+        {missing && !loading && !error ? missingDetail : selected ? (
           <main className="flex-1 overflow-y-auto px-3.5 pb-20 pt-3.5">
-            <IssueDetail
+            <IssueDetail key={selected.id}
               issue={selected}
-              onBack={() => setSelected(null)}
+              onBack={back}
               dense
               canManage={isManager}
               onUpdated={handleUpdated}
@@ -973,7 +991,7 @@ export default function Issues({ onNav, onCreate, onLogout, isAdmin, isManager, 
       <NavHeader
         active="issues"
         onNav={onNav}
-        onSearch={handleSearch}
+        search={{ value: query, onChange: handleSearch, placeholder: '搜尋異常回報' }}
         onLogout={onLogout}
         isAdmin={isAdmin}
         onAdminClick={onAdminClick}
@@ -1051,10 +1069,10 @@ export default function Issues({ onNav, onCreate, onLogout, isAdmin, isManager, 
           {error && <ErrorState message={error} onRetry={reload} />}
           {!loading &&
             !error &&
-            (selected ? (
-              <IssueDetail
+            (missing ? missingDetail : selected ? (
+              <IssueDetail key={selected.id}
                 issue={selected}
-                onBack={() => setSelected(null)}
+                onBack={back}
                 canManage={isManager}
                 onUpdated={handleUpdated}
               />

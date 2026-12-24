@@ -1,3 +1,4 @@
+import GlobalSearch from './components/GlobalSearch';
 import { useEffect, useRef, useState } from 'react';
 import Login from './pages/Login';
 import Config from './pages/Config';
@@ -6,11 +7,12 @@ import IssueCreate from './pages/IssueCreate';
 import Requirements from './pages/Requirements';
 import Troubleshooting from './pages/Troubleshooting';
 import ReleaseNotes from './pages/ReleaseNotes';
-import Assistant from './pages/Assistant';
+import Assistant, { type Msg } from './pages/Assistant';
 import Admin from './pages/Admin';
 import { auth, checkSessionExpiry, onSessionExpired, type Role } from './api';
 import { useHashRoute } from './hooks/useHashRoute';
-import type { AppRoute, PageId } from './types';
+import { ViewHistory } from './hooks/useViewState';
+import type { PageId } from './types';
 
 const EXPIRY_CHECK_MS = 60_000;
 
@@ -21,21 +23,13 @@ const EXPIRED_AT_STARTUP = checkSessionExpiry();
 
 export default function App() {
   const [sessionExpired, setSessionExpired] = useState(EXPIRED_AT_STARTUP);
-  const loggedIn = !!auth.getToken();
+  const [keepDraft, setKeepDraft] = useState(false);
+  const chat = useRef<Msg[]>([]);
+  const [loggedIn, setLoggedIn] = useState(!!auth.getToken());
   const [route, setRoute] = useHashRoute(loggedIn ? 'config' : 'login');
   const [role, setRole] = useState<Role>(auth.getRole());
   const isAdmin = role === 'admin';
   const isManager = role === 'admin' || role === 'manager';
-
-  // 登入逾時後，重新登入要回到原本所在的頁面（含直接貼網址進來的情況）
-  const routeRef = useRef<AppRoute>(route);
-  routeRef.current = route;
-  const returnTo = useRef<AppRoute | null>(sessionExpired && route !== 'login' ? route : null);
-
-  // 未登入時，任何路由都導回登入頁（含直接貼 #/config 這種網址）
-  useEffect(() => {
-    if (!auth.getToken() && route !== 'login') setRoute('login');
-  }, [route, setRoute]);
 
   // 僅 admin 可進後台；非 admin 直接貼 #/admin 會被導回設定指引
   useEffect(() => {
@@ -46,10 +40,11 @@ export default function App() {
   useEffect(
     () =>
       onSessionExpired(() => {
-        if (routeRef.current !== 'login') returnTo.current = routeRef.current;
         setRole('user');
         setSessionExpired(true);
-        setRoute('login');
+        chat.current = [];
+        setKeepDraft(false);
+        setLoggedIn(false);
       }),
     [setRoute]
   );
@@ -70,63 +65,72 @@ export default function App() {
   const navTo = (id: PageId) => setRoute(id);
   const logout = () => {
     auth.clear();
-    returnTo.current = null;
+    setKeepDraft(false);
+    chat.current = [];
+    setLoggedIn(false);
     setSessionExpired(false);
     setRole('user');
-    setRoute('login');
+    setRoute('login', null, true);
   };
   const handleLogin = (r: Role) => {
     setRole(r);
     setSessionExpired(false);
-    setRoute(returnTo.current ?? 'config');
-    returnTo.current = null;
+    if (route === 'login') setRoute('config', null, true);
+    setLoggedIn(true);
   };
   const goAdmin = isAdmin ? () => setRoute('admin') : undefined;
   const sharedProps = { onNav: navTo, onLogout: logout, isAdmin, isManager, onAdminClick: goAdmin };
   const loginNotice = sessionExpired ? '登入已逾時，請重新登入。' : undefined;
 
-  if (!auth.getToken() || route === 'login') {
+  if (!loggedIn || !auth.getToken() || route === 'login') {
     return <Login onLogin={handleLogin} notice={loginNotice} />;
   }
 
-  switch (route) {
-    case 'admin':
-      return (
-        <Admin
-          onLogout={logout}
-          onBack={() => setRoute('config')}
-          onOpenRequirements={() => setRoute('requirements')}
-        />
-      );
+  const page = () => {
+    switch (route) {
+      case 'admin':
+        return (
+          <Admin
+            onLogout={logout}
+            onBack={() => setRoute('config')}
+            onOpenRequirements={() => setRoute('requirements')}
+          />
+        );
 
-    case 'config':
-      return <Config {...sharedProps} />;
+      case 'config':
+        return <Config {...sharedProps} />;
 
-    case 'issues':
-      return <Issues {...sharedProps} onCreate={() => setRoute('issue-create')} />;
+      case 'issues':
+        return <Issues {...sharedProps} onCreate={() => setRoute('issue-create')} />;
 
-    case 'issue-create':
-      return (
-        <IssueCreate
-          {...sharedProps}
-          onDone={() => setRoute('issues')}
-          onCancel={() => setRoute('issues')}
-        />
-      );
+      case 'issue-create':
+        return null;
 
-    case 'requirements':
-      return <Requirements {...sharedProps} />;
+      case 'requirements':
+        return <Requirements {...sharedProps} />;
 
-    case 'troubleshooting':
-      return <Troubleshooting {...sharedProps} />;
+      case 'troubleshooting':
+        return <Troubleshooting {...sharedProps} />;
 
-    case 'release-notes':
-      return <ReleaseNotes {...sharedProps} />;
+      case 'release-notes':
+        return <ReleaseNotes {...sharedProps} />;
 
-    case 'assistant':
-      return <Assistant {...sharedProps} />;
+      case 'assistant':
+        return <Assistant cache={chat} {...sharedProps} />;
 
-    default:
-      return <Config {...sharedProps} />;
-  }
+      default:
+        return <Config {...sharedProps} />;
+    }
+  };
+  const leaveForm = () => {
+    setKeepDraft(false);
+    setRoute('issues');
+  };
+  return <>
+    <ViewHistory page={route}>{page()}</ViewHistory>
+    {(keepDraft || route === 'issue-create') &&
+      <IssueCreate {...sharedProps} visible={route === 'issue-create'} onDraft={setKeepDraft}
+        onDone={leaveForm} onCancel={leaveForm} />}
+    <GlobalSearch />
+  </>;
 }

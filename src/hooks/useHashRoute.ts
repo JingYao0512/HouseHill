@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect, useSyncExternalStore } from 'react';
+import { useListScroll } from './useViewState';
 import type { AppRoute } from '../types';
 
 /**
@@ -23,35 +24,67 @@ export const ROUTES: readonly AppRoute[] = [
 
 const isRoute = (v: string): v is AppRoute => (ROUTES as readonly string[]).includes(v);
 
-/** 從 location.hash 取出路由；無法辨識時回傳 null。 */
-export function routeFromHash(): AppRoute | null {
-  const raw = window.location.hash.replace(/^#\/?/, '').split('?')[0].trim();
-  return raw && isRoute(raw) ? raw : null;
+function locationParts() {
+  return location.hash.replace(/^#\/?/, '').split('?')[0].split('/');
 }
 
-export function useHashRoute(fallback: AppRoute): [AppRoute, (r: AppRoute) => void] {
-  const [route, setRouteState] = useState<AppRoute>(() => routeFromHash() ?? fallback);
+export function routeFromHash(): AppRoute | null {
+  const [page] = locationParts();
+  return isRoute(page) ? page : null;
+}
 
-  // 上一頁／下一頁與直接貼網址都會走這裡
+export function subscribe(fn: () => void) {
+  window.addEventListener('hashchange', fn);
+  window.addEventListener('popstate', fn);
+  return () => {
+    window.removeEventListener('hashchange', fn);
+    window.removeEventListener('popstate', fn);
+  };
+}
+
+export function hrefFor(page: AppRoute, id?: string | null) {
+  return '#/' + page + (id ? '/' + encodeURIComponent(id) : '');
+}
+
+let nextView = Date.now();
+
+export function navigate(page: AppRoute, id?: string | null, replace = false) {
+  const hash = hrefFor(page, id);
+  if (hash === location.hash && !history.state?.searchOpen) return;
+  const state = {
+    viewId: routeFromHash() === page ? history.state?.viewId ?? 0 : ++nextView,
+    fromList: !!id && location.hash === hrefFor(page) && !history.state?.searchOpen,
+  };
+  if (replace) history.replaceState(state, '', hash);
+  else history.pushState(state, '', hash);
+  window.dispatchEvent(new PopStateEvent('popstate'));
+}
+
+export function useHashRoute(fallback: AppRoute): [AppRoute, typeof navigate] {
+  const route = useSyncExternalStore(subscribe, routeFromHash) ?? fallback;
   useEffect(() => {
-    const onHash = () => {
-      const r = routeFromHash();
-      if (r) setRouteState(r);
-    };
-    window.addEventListener('hashchange', onHash);
-    return () => window.removeEventListener('hashchange', onHash);
-  }, []);
+    if (!routeFromHash()) navigate(route, null, true);
+  }, [route]);
+  return [route, navigate];
+}
 
-  // 首次載入時把網址補成正規形式，之後上一頁才有東西可回
-  useEffect(() => {
-    if (!routeFromHash()) window.location.replace(`#/${route}`);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+export function useDetail(page: AppRoute, ready = true) {
+  useSyncExternalStore(subscribe, () => location.hash);
+  const [current, raw] = locationParts();
+  let id: string | null = null;
+  if (current === page && raw) {
+    try { id = decodeURIComponent(raw); } catch { id = raw; }
+  }
+  useListScroll(id, ready && page !== 'issue-create');
+  const select = (next: string | null) => {
+    if (id || next) navigate(page, next, !next);
+  };
+  const back = () => history.state?.fromList ? history.back() : select(null);
+  return { id, select, back };
+}
 
-  const setRoute = useCallback((r: AppRoute) => {
-    setRouteState(r);
-    if (routeFromHash() !== r) window.location.hash = `#/${r}`;
-  }, []);
-
-  return [route, setRoute];
+export function useRecordDetail<T extends { id: string }>(page: AppRoute, records: T[]) {
+  const { id, select, back } = useDetail(page, records.length > 0);
+  const selected = records.find(record => record.id === id);
+  return { selected, setSelected: (item: T | null) => select(item?.id ?? null), back, missing: !!id && !selected };
 }

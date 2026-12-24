@@ -1,3 +1,6 @@
+import { useRecordDetail } from '../hooks/useHashRoute';
+import { useViewState } from '../hooks/useViewState';
+import MissingDetail from '../components/MissingDetail';
 import { useState, useMemo, type ReactNode } from 'react';
 import { TopBar } from '../components/TopBar';
 import { NavHeader } from '../components/NavHeader';
@@ -19,6 +22,7 @@ import {
   type Priority,
 } from '../tokens';
 import {
+  auth,
   fetchRequirements,
   createRequirement,
   updateRequirement,
@@ -735,6 +739,67 @@ function sortUnscheduled(list: Requirement[]): Requirement[] {
   });
 }
 
+function usePreference<T extends string>(name: string, choices: readonly T[], fallback: T) {
+  const key = 'hh-requirements-' + name + '-' + auth.getUsername();
+  const [value, setValue] = useState<T | null>(() => {
+    try {
+      const stored = localStorage.getItem(key) as T;
+      return choices.includes(stored) ? stored : null;
+    } catch { return null; }
+  });
+  return [value ?? fallback, (next: T) => {
+    setValue(next);
+    try { localStorage.setItem(key, next); } catch { /* 仍保留本次選擇 */ }
+  }] as const;
+}
+
+function useRequirementView(reqs: Requirement[]) {
+  const hasSchedule = reqs.some(r => isScheduled(r) && r.status !== 'done');
+  return usePreference('view', VIEWS, hasSchedule ? 'schedule' : reqs.some(isUnscheduled) ? 'unscheduled' : 'all');
+}
+
+function RequirementTable({ rows, onSelect, onSchedule }: {
+  rows: Requirement[];
+  onSelect: (req: Requirement) => void;
+  onSchedule?: (req: Requirement) => void;
+}) {
+  return (
+    <div className="overflow-x-auto bg-white border border-border rounded-xl">
+      <table className="text-xs w-full whitespace-nowrap text-left" aria-label="需求列表">
+        <thead className="bg-slate-100 text-text-sec">
+          <tr>{['需求摘要', '產品', '急迫性', '負責人', '希望完成日', '預計完成日', '進度',
+            ...(onSchedule ? ['操作'] : [])].map(label =>
+            <th className="py-3 px-2" key={label}>{label}</th>)}</tr>
+        </thead>
+        <tbody>
+          {rows.map(req => {
+            const status = reqmtStatusOf(req.status);
+            const priority = priStyle[req.priority] ?? priStyle.medium;
+            return <tr key={req.id} onClick={() => onSelect(req)}
+              className="border-t border-border cursor-pointer hover:bg-blue-50 [&>td]:p-2">
+              <td className="min-w-[180px] max-w-[340px]">
+                <button className="block w-full text-left text-[13px] font-semibold text-text truncate hover:underline"
+                  title={req.content}>{firstLine(req.content)}</button>
+                {req.dev_id && <span className="text-text-muted">{req.dev_id}</span>}
+              </td>
+              <td>{softwareOf(req.software)?.label || '未指定'}</td>
+              <td style={{color: priority.color}} className="font-bold">{priority.label}</td>
+              <td className="truncate max-w-[120px]" title={req.assignee}>{req.assignee || '未指派'}</td>
+              <td>{req.desired_date || '—'}</td>
+              <td style={{color: isOverdue(req) ? T.red : undefined}}>
+                {req.due_date || '—'}{isOverdue(req) && ' 逾期'}
+              </td>
+              <td><Badge color={status.color} bg={status.bg} border={status.border} size="sm">{status.label}</Badge></td>
+              {onSchedule && <td><button className="text-accent font-semibold py-1"
+                onClick={e => { e.stopPropagation(); onSchedule(req); }}>排入行程</button></td>}
+            </tr>;
+          })}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
 function ViewTabs({
   view,
   onView,
@@ -796,28 +861,31 @@ function ShowDoneToggle({
   );
 }
 
-const UNSCHEDULED_NOTE = '這些需求還沒有預計完成日，待開發人員評估後會排入行程表。';
+const UNSCHEDULED_NOTE = '依急迫性與希望完成日排序。已停止的項目可在「全部需求」依進度查看。';
 
 // ── Desktop ──────────────────────────────────────────────────────────
 
 function RequirementsDesktop({ onNav, onLogout, isAdmin, isManager, onAdminClick }: Props) {
-  const [view, setView] = useState<View>('schedule');
-  const [showDone, setShowDone] = useState(false);
-  const [statusF, setStatusF] = useState<'all' | ReqStatus>('all');
-  const [priorityF, setPriorityF] = useState<'all' | Priority>('all');
-  const [softwareF, setSoftwareF] = useState<SoftwareFilter>('all');
-  const [overdueOnly, setOverdueOnly] = useState(false);
-  const [query, setQuery] = useState('');
-  const [sortKey, setSortKey] = useState<SortKey>('updated');
-  const [sortDir, setSortDir] = useState<SortDir>('desc');
-  const [selected, setSelected] = useState<Requirement | null>(null);
+  const [showDone, setShowDone] = useViewState('showDone', false);
+  const [statusF, setStatusF] = useViewState<'all' | ReqStatus>('status', 'all');
+  const [priorityF, setPriorityF] = useViewState<'all' | Priority>('priority', 'all');
+  const [softwareF, setSoftwareF] = useViewState<SoftwareFilter>('software', 'all');
+  const [overdueOnly, setOverdueOnly] = useViewState('overdue', false);
+  const [query, setQuery] = useViewState('query', '');
+  const [sortKey, setSortKey] = useViewState<SortKey>('sort', 'updated');
+  const [sortDir, setSortDir] = useViewState<SortDir>('direction', 'desc');
   const [modal, setModal] = useState<ModalState>(null);
   const { data, loading, error, reload } = useApi<Requirement[]>(
     (signal) => fetchRequirements({}, signal),
     []
   );
   const reqs = data ?? [];
+  const [view, setView] = useRequirementView(reqs);
+  const { selected, setSelected, back, missing } = useRecordDetail('requirements', reqs);
+  const missingDetail = <MissingDetail name="需求" back={back} />;
 
+  const [layout, setLayout] = usePreference('layout', ['表格', '卡片'] as const, '表格');
+  const [owner, setOwner] = useViewState('owner', 'all');
   const overdueCount = useMemo(() => {
     const today = todayStr();
     return reqs.filter((r) => isOverdue(r, today)).length;
@@ -842,12 +910,15 @@ function RequirementsDesktop({ onNav, onLogout, isAdmin, isManager, onAdminClick
   // 軟體／急迫性／搜尋對三個檢視都生效；進度與「只看逾期」只用在「全部需求」
   const base = useMemo(() => {
     let list = reqs;
+    if (owner === 'mine') list = list.filter(r => r.created_by === auth.getUsername());
+    if (owner === 'unassigned') list = list.filter(r => !r.assignee);
+    if (owner === 'assigned') list = list.filter(r => r.assignee === auth.getUsername());
     if (priorityF !== 'all') list = list.filter((r) => r.priority === priorityF);
     if (softwareF !== 'all') list = list.filter((r) => matchSoftware(r, softwareF));
     const q = query.trim();
     if (q) list = list.filter((r) => matchReq(r, q));
     return list;
-  }, [reqs, priorityF, softwareF, query]);
+  }, [reqs, priorityF, softwareF, query, owner]);
 
   const scheduled = useMemo(
     () => base.filter((r) => isScheduled(r) && (showDone || r.status !== 'done')),
@@ -881,7 +952,7 @@ function RequirementsDesktop({ onNav, onLogout, isAdmin, isManager, onAdminClick
   };
 
   const count = (n: number) => <span className="text-[11px] text-text-muted">{n}</span>;
-  const filtering = !!query.trim() || priorityF !== 'all' || softwareF !== 'all';
+  const filtering = owner !== 'all' || !!query.trim() || priorityF !== 'all' || softwareF !== 'all';
 
   return (
     <div className="w-full h-full flex flex-col bg-bg">
@@ -889,7 +960,7 @@ function RequirementsDesktop({ onNav, onLogout, isAdmin, isManager, onAdminClick
       <NavHeader
         active="requirements"
         onNav={onNav}
-        onSearch={handleSearch}
+        search={{ value: query, onChange: handleSearch, placeholder: '搜尋需求' }}
         onLogout={onLogout}
         isAdmin={isAdmin}
         onAdminClick={onAdminClick}
@@ -996,10 +1067,10 @@ function RequirementsDesktop({ onNav, onLogout, isAdmin, isManager, onAdminClick
           {loading && <LoadingState />}
           {error && <ErrorState message={error} onRetry={reload} />}
           {!loading && !error && (
-            selected ? (
+            missing ? missingDetail : selected ? (
               <RequirementDetail
                 req={selected}
-                onBack={() => setSelected(null)}
+                onBack={back}
                 canManage={isManager}
                 onEdit={() => setModal({ mode: 'edit', req: selected })}
                 onDelete={() => handleDelete(selected)}
@@ -1008,7 +1079,21 @@ function RequirementsDesktop({ onNav, onLogout, isAdmin, isManager, onAdminClick
               <>
                 <div className="flex items-center justify-between gap-3 mb-4 flex-wrap">
                   <ViewTabs view={view} onView={setView} counts={counts} />
-                  <div className="flex items-center gap-2.5">
+                  <div className="flex flex-wrap items-center gap-2.5">
+                    <select aria-label="負責範圍" className="bg-white border border-border rounded-lg p-1.5 text-xs"
+                      value={owner} onChange={e => setOwner(e.target.value)}>
+                      <option value="all">所有人</option>
+                      <option value="mine">我提出的</option>
+                      <option value="assigned">指派給我</option>
+                      <option value="unassigned">未指派</option>
+                    </select>
+                    {view !== 'schedule' && <div className="inline-flex rounded-lg bg-slate-100 p-1">
+                      {(['表格', '卡片'] as const).map(mode =>
+                        <button key={mode} aria-pressed={mode === layout} onClick={() => setLayout(mode)}
+                          className="rounded px-2.5 py-1 text-xs font-semibold aria-pressed:bg-white aria-pressed:text-accent">
+                          {mode}
+                        </button>)}
+                    </div>}
                     {view === 'schedule' && (
                       <>
                         <span className="text-xs text-text-muted whitespace-nowrap">
@@ -1045,7 +1130,9 @@ function RequirementsDesktop({ onNav, onLogout, isAdmin, isManager, onAdminClick
                   ) : (
                     <>
                       <div className="text-xs text-text-muted mb-3">{UNSCHEDULED_NOTE}</div>
-                      {unscheduled.map((req) => (
+                      {layout === '表格' ? <RequirementTable rows={unscheduled} onSelect={setSelected}
+                        onSchedule={isManager ? req => setModal({ mode: 'edit', req, focusDue: true }) : undefined} />
+                        : unscheduled.map((req) => (
                         <RequirementCard
                           key={req.id}
                           req={req}
@@ -1063,10 +1150,11 @@ function RequirementsDesktop({ onNav, onLogout, isAdmin, isManager, onAdminClick
                 {view === 'all' &&
                   (allList.length === 0 ? (
                     <EmptyState
-                      title={query ? `找不到「${query}」的相關需求` : '目前沒有需求'}
-                      hint={query ? '請嘗試不同的關鍵字。' : '可由右上角「提出需求」開始。'}
+                      title={reqs.length ? '沒有符合篩選條件的需求' : '目前沒有需求'}
+                      hint={reqs.length ? '請調整篩選條件或關鍵字。' : '可由右上角「提出需求」開始。'}
                     />
                   ) : (
+                    layout === '表格' ? <RequirementTable rows={allList} onSelect={setSelected} /> :
                     allList.map((req) => (
                       <RequirementCard key={req.id} req={req} onClick={() => setSelected(req)} />
                     ))
@@ -1087,7 +1175,6 @@ function RequirementsDesktop({ onNav, onLogout, isAdmin, isManager, onAdminClick
           onSaved={(saved) => {
             if (modal.mode === 'create') setView(saved.due_date ? 'schedule' : 'unscheduled');
             setModal(null);
-            if (selected && selected.id === saved.id) setSelected(saved);
             reload();
           }}
         />
@@ -1102,13 +1189,12 @@ const MOBILE_SELECT_CLS =
   'text-[11px] font-semibold text-text-sec rounded-[6px] bg-white outline-none cursor-pointer px-1.5 py-1';
 
 function RequirementsMobile({ onNav, onLogout, isAdmin, isManager, onAdminClick }: Props) {
-  const [view, setView] = useState<View>('schedule');
-  const [showDone, setShowDone] = useState(false);
-  const [statusF, setStatusF] = useState<'all' | ReqStatus | 'overdue'>('all');
-  const [softwareF, setSoftwareF] = useState<SoftwareFilter>('all');
-  const [sortKey, setSortKey] = useState<SortKey>('updated');
-  const [sortDir, setSortDir] = useState<SortDir>('desc');
-  const [selected, setSelected] = useState<Requirement | null>(null);
+  const [showDone, setShowDone] = useViewState('showDone', false);
+  const [statusF, setStatusF] = useViewState<'all' | ReqStatus | 'overdue'>('mobileStatus', 'all');
+  const [softwareF, setSoftwareF] = useViewState<SoftwareFilter>('software', 'all');
+  const [sortKey, setSortKey] = useViewState<SortKey>('sort', 'updated');
+  const [sortDir, setSortDir] = useViewState<SortDir>('direction', 'desc');
+  const [priorityF, setPriorityF] = useViewState<'all' | Priority>('priority', 'all');
   const [searchOpen, setSearchOpen] = useState(false);
   const [modal, setModal] = useState<ModalState>(null);
   const { data, loading, error, reload } = useApi<Requirement[]>(
@@ -1116,10 +1202,13 @@ function RequirementsMobile({ onNav, onLogout, isAdmin, isManager, onAdminClick 
     []
   );
   const reqs = data ?? [];
+  const [view, setView] = useRequirementView(reqs);
+  const { selected, setSelected, back, missing } = useRecordDetail('requirements', reqs);
+  const missingDetail = <MissingDetail name="需求" back={back} />;
 
   const base = useMemo(
-    () => (softwareF === 'all' ? reqs : reqs.filter((r) => matchSoftware(r, softwareF))),
-    [reqs, softwareF]
+    () => reqs.filter(r => matchSoftware(r, softwareF) && (priorityF === 'all' || priorityF === r.priority)),
+    [reqs, softwareF, priorityF]
   );
   const scheduled = useMemo(
     () => base.filter((r) => isScheduled(r) && (showDone || r.status !== 'done')),
@@ -1180,11 +1269,11 @@ function RequirementsMobile({ onNav, onLogout, isAdmin, isManager, onAdminClick 
         data={reqs}
         renderResult={renderResult}
       />
-      {selected ? (
+      {missing && !loading && !error ? missingDetail : selected ? (
         <main className="flex-1 overflow-y-auto px-3.5 pb-20 pt-3.5">
           <RequirementDetail
             req={selected}
-            onBack={() => setSelected(null)}
+            onBack={back}
             canManage={isManager}
             onEdit={() => setModal({ mode: 'edit', req: selected })}
             onDelete={() => handleDelete(selected)}
@@ -1225,6 +1314,11 @@ function RequirementsMobile({ onNav, onLogout, isAdmin, isManager, onAdminClick 
                 ))}
                 <option value="unset">軟體：未指定</option>
               </select>
+              <select value={priorityF} aria-label="急迫性" className={MOBILE_SELECT_CLS}
+                onChange={e => setPriorityF(e.target.value as typeof priorityF)}>
+                <option value="all">急迫性：全部</option>
+                {PRIORITY_ORDER.map(p => <option key={p} value={p}>急迫性：{priStyle[p].label}</option>)}
+              </select>
               {view === 'schedule' && <ShowDoneToggle checked={showDone} onChange={setShowDone} />}
               {view === 'all' && (
                 <>
@@ -1256,13 +1350,15 @@ function RequirementsMobile({ onNav, onLogout, isAdmin, isManager, onAdminClick 
             {loading && <LoadingState />}
             {error && <ErrorState message={error} onRetry={reload} />}
             {!loading && !error && view === 'schedule' && (
-              <RequirementSchedule reqs={scheduled} onSelect={setSelected} dense />
+              <RequirementSchedule reqs={scheduled} onSelect={setSelected} dense
+                emptyHint={softwareF !== 'all' || priorityF !== 'all' ? '此篩選條件下沒有已排程的需求。' : undefined} />
             )}
             {!loading &&
               !error &&
               view === 'unscheduled' &&
               (unscheduled.length === 0 ? (
-                <EmptyState title="沒有未排程的需求" hint="處理中的需求都已排入行程表。" />
+                <EmptyState title="沒有未排程的需求"
+                  hint={softwareF !== 'all' || priorityF !== 'all' ? '此篩選條件下沒有資料。' : '處理中的需求都已排入行程表。'} />
               ) : (
                 <>
                   <div className="text-[11px] text-text-muted mb-2.5">{UNSCHEDULED_NOTE}</div>
@@ -1284,9 +1380,9 @@ function RequirementsMobile({ onNav, onLogout, isAdmin, isManager, onAdminClick 
               view === 'all' &&
               (allList.length === 0 ? (
                 <EmptyState
-                  title="目前沒有需求"
+                  title={reqs.length ? '沒有符合篩選條件的需求' : '目前沒有需求'}
                   hint={
-                    statusF === 'all' && softwareF === 'all' ? '尚無需求資料。' : '此篩選下沒有資料。'
+                    !reqs.length ? '尚無需求資料。' : '此篩選下沒有資料。'
                   }
                 />
               ) : (
@@ -1310,7 +1406,6 @@ function RequirementsMobile({ onNav, onLogout, isAdmin, isManager, onAdminClick 
           onSaved={(saved) => {
             if (modal.mode === 'create') setView(saved.due_date ? 'schedule' : 'unscheduled');
             setModal(null);
-            if (selected && selected.id === saved.id) setSelected(saved);
             reload();
           }}
         />

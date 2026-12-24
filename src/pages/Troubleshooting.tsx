@@ -1,3 +1,7 @@
+import { relatedTerms } from '../search';
+import { ConfigReferences } from '../components/ConfigReferences';
+import { useDetail } from '../hooks/useHashRoute';
+import { useViewState } from '../hooks/useViewState';
 import { useState, useMemo } from 'react';
 import { TopBar } from '../components/TopBar';
 import { NavHeader } from '../components/NavHeader';
@@ -6,7 +10,6 @@ import { SearchFAB } from '../components/SearchFAB';
 import { MobileSearchOverlay } from '../components/MobileSearchOverlay';
 import { SidebarLabel, SidebarItem } from '../components/Sidebar';
 import { LoadingState, EmptyState, ErrorState } from '../components/States';
-import { SearchIcon } from '../components/icons';
 import { ArticleImages } from '../components/ArticleImages';
 import { T } from '../tokens';
 import {
@@ -98,6 +101,9 @@ function ArticleDetailView({
             <div className={`${dense ? 'text-base' : 'text-[20px]'} font-bold text-text`}>
               {article.title}
             </div>
+            <div className="text-xs mt-2 text-text-sec">
+              適用產品 {article.product || '未註明'} · 版本 {article.version || '未註明'} · 最後驗證 {article.verified_at || '無紀錄'}
+            </div>
           </div>
           <div className={dense ? 'px-4 py-3.5' : 'px-6 py-5'}>
             {article.related_config_keys.length > 0 && (
@@ -109,21 +115,7 @@ function ArticleDetailView({
                   相關設定參數
                 </div>
                 <div className="flex gap-1.5 flex-wrap">
-                  {article.related_config_keys.map((k) => (
-                    <span
-                      key={k}
-                      className="font-mono text-[11px]"
-                      style={{
-                        color: T.accentStrong,
-                        background: T.accentBg,
-                        border: `1px solid ${T.accentBorder}`,
-                        padding: dense ? '3px 8px' : '4px 10px',
-                        borderRadius: dense ? 5 : 6,
-                      }}
-                    >
-                      {k}
-                    </span>
-                  ))}
+                  <ConfigReferences names={article.related_config_keys} />
                 </div>
               </div>
             )}
@@ -252,13 +244,13 @@ function TsCardMobile({ a, onClick }: { a: ArticleListItem; onClick: () => void 
 }
 
 function TroubleshootingDesktop({ onNav, onLogout, isAdmin, isManager, onAdminClick }: Props) {
-  const [cat, setCat] = useState('全部');
-  const [search, setSearch] = useState('');
-  const [selectedSlug, setSelectedSlug] = useState<string | null>(null);
+  const [cat, setCat] = useViewState('category', '全部');
+  const [search, setSearch] = useViewState('query', '');
   const articles = useApi<ArticleListItem[]>(
     (signal) => fetchArticles({ q: search, category: cat }, signal),
     [search, cat]
   );
+  const {id: selectedSlug, select: setSelectedSlug, back} = useDetail('troubleshooting', !!articles.data);
   const categories = useApi<string[]>((signal) => fetchCategories(signal), []);
 
   const cats = useMemo(() => ['全部', ...(categories.data ?? [])], [categories.data]);
@@ -287,7 +279,7 @@ function TroubleshootingDesktop({ onNav, onLogout, isAdmin, isManager, onAdminCl
       <NavHeader
         active="troubleshooting"
         onNav={onNav}
-        onSearch={pickSearch}
+        search={{ value: search, onChange: pickSearch, placeholder: '搜尋文章' }}
         onLogout={onLogout}
         isAdmin={isAdmin}
         onAdminClick={onAdminClick}
@@ -320,26 +312,12 @@ function TroubleshootingDesktop({ onNav, onLogout, isAdmin, isManager, onAdminCl
           {selectedSlug ? (
             <ArticleDetailView
               slug={selectedSlug}
-              onBack={() => setSelectedSlug(null)}
+              key={selectedSlug} onBack={back}
               canEdit={isManager}
             />
           ) : (
             <>
-              <div className="flex items-center gap-3 mb-4">
-                <span className="text-[17px] font-bold text-text flex-1">故障排除</span>
-                <div
-                  className="flex items-center gap-2 bg-white rounded-[8px] px-3 py-[7px]"
-                  style={{ border: `1px solid ${T.border}` }}
-                >
-                  <SearchIcon width={14} height={14} className="text-text-muted" />
-                  <input
-                    value={search}
-                    onChange={(e) => pickSearch(e.target.value)}
-                    className="bg-transparent border-0 outline-none text-[13px] text-text w-[200px]"
-                    placeholder="搜尋文章..."
-                  />
-                </div>
-              </div>
+              <h1 className="text-[17px] font-bold text-text mb-4">故障排除</h1>
               {articles.loading && <LoadingState />}
               {articles.error && <ErrorState message={articles.error} onRetry={articles.reload} />}
               {!articles.loading && !articles.error && allArticles.length === 0 && (
@@ -367,13 +345,13 @@ function TroubleshootingDesktop({ onNav, onLogout, isAdmin, isManager, onAdminCl
 }
 
 function TroubleshootingMobile({ onNav, onLogout, isAdmin, isManager, onAdminClick }: Props) {
-  const [cat, setCat] = useState('全部');
-  const [selectedSlug, setSelectedSlug] = useState<string | null>(null);
+  const [cat, setCat] = useViewState('category', '全部');
   const [searchOpen, setSearchOpen] = useState(false);
   const articles = useApi<ArticleListItem[]>(
-    (signal) => fetchArticles({ category: cat }, signal),
+    (signal) => fetchArticles({ category: cat, index: true }, signal),
     [cat]
   );
+  const {id: selectedSlug, select: setSelectedSlug, back} = useDetail('troubleshooting', !!articles.data);
   const pickCategory = (c: string) => {
     setCat(c);
     setSelectedSlug(null);
@@ -384,10 +362,9 @@ function TroubleshootingMobile({ onNav, onLogout, isAdmin, isManager, onAdminCli
 
   const renderResult = {
     match: (item: ArticleListItem, q: string) =>
-      item.title.includes(q) ||
-      (item.snippet ?? '').includes(q) ||
-      item.tags.some((t) => t.includes(q)) ||
-      item.related_config_keys.some((k) => k.includes(q)),
+      relatedTerms(q).some(term => [
+        item.title, item.search_text ?? item.snippet, ...item.tags, ...item.related_config_keys,
+      ].some(field => field?.toLowerCase().includes(term))),
     render: (item: ArticleListItem, i: number, onClose: () => void) => (
       <TsCardMobile
         key={`s-${i}`}
@@ -422,7 +399,7 @@ function TroubleshootingMobile({ onNav, onLogout, isAdmin, isManager, onAdminCli
         <main className="flex-1 overflow-y-auto px-3.5 pt-3.5 pb-20">
           <ArticleDetailView
             slug={selectedSlug}
-            onBack={() => setSelectedSlug(null)}
+            key={selectedSlug} onBack={back}
             dense
             canEdit={isManager}
           />

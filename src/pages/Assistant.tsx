@@ -1,3 +1,6 @@
+import { expandSymptoms } from '../search';
+import { navigate } from '../hooks/useHashRoute';
+import { ConfigReferences } from '../components/ConfigReferences';
 import { useState, useRef, useEffect, useCallback } from 'react';
 import { TopBar } from '../components/TopBar';
 import { NavHeader } from '../components/NavHeader';
@@ -15,7 +18,6 @@ import { useApi } from '../hooks/useApi';
 import type { PageId } from '../types';
 import { useIsMobile } from '../hooks/useMediaQuery';
 
-const MONO = "'JetBrains Mono',monospace";
 
 const SUGGESTIONS = [
   'DICOM 影像無法載入怎麼辦？',
@@ -25,6 +27,7 @@ const SUGGESTIONS = [
 ];
 
 interface Props {
+  cache: { current: Msg[] };
   onNav: (id: PageId) => void;
   onLogout?: () => void;
   isAdmin?: boolean;
@@ -32,7 +35,7 @@ interface Props {
   onAdminClick?: () => void;
 }
 
-interface Msg {
+export interface Msg {
   id: string;
   role: 'user' | 'assistant';
   text: string;
@@ -51,12 +54,12 @@ const bigrams = (s: string) => {
 };
 
 function mockAnswer(q: string, articles: ArticleListItem[]) {
-  const s = q.toLowerCase();
+  const s = expandSymptoms(q);
   const scored = articles
     .map((a) => {
       const t = a.title.toLowerCase();
       const score =
-        bigrams(t).filter((b) => s.includes(b)).length +
+        bigrams(t).filter((b) => !/\s/.test(b) && s.includes(b)).length +
         (a.tags ?? []).filter((tag) => s.includes(tag.toLowerCase())).length * 2;
       return { a, score };
     })
@@ -74,14 +77,8 @@ function mockAnswer(q: string, articles: ArticleListItem[]) {
   }
   const a = scored[0].a;
   const keys = a.related_config_keys ?? [];
-  const steps = [
-    '1. 確認相關服務是否正常運作',
-    keys.length ? `2. 檢查設定參數 ${keys.join('、')} 的值是否正確` : '2. 檢查相關設定參數的值是否正確',
-    '3. 查看系統日誌中的錯誤訊息',
-    '4. 重新啟動服務並確認問題是否解決',
-  ].join('\n');
   return {
-    answer: `關於「${a.title}」：${a.snippet ?? ''}\n\n建議依下列步驟排查：\n${steps}`,
+    answer: '以下文章可能與問題有關。請補充完整錯誤訊息、發生步驟及軟體版本，以便確認適用的處理方式。',
     refs: scored.map((x) => ({ id: x.a.slug, title: x.a.title })),
     keys,
   };
@@ -89,8 +86,9 @@ function mockAnswer(q: string, articles: ArticleListItem[]) {
 
 // ── Chat state ───────────────────────────────────────────────────────
 
-function useAssistantChat(articles: ArticleListItem[]) {
-  const [msgs, setMsgs] = useState<Msg[]>([]);
+function useAssistantChat(articles: ArticleListItem[], cache: Props['cache']) {
+  const [msgs, setMsgs] = useState<Msg[]>(cache.current);
+  useEffect(() => { cache.current = msgs; }, [cache, msgs]);
   const [loading, setLoading] = useState(false);
   const msgsRef = useRef<Msg[]>(msgs);
   msgsRef.current = msgs;
@@ -183,7 +181,7 @@ function Bubble({
 }: {
   m: Msg;
   onRetry: (m: Msg) => void;
-  onOpenArticle: () => void;
+  onOpenArticle: (id: string) => void;
   mobile?: boolean;
 }) {
   if (m.role === 'user') {
@@ -249,7 +247,7 @@ function Bubble({
             {(m.refs ?? []).map((r) => (
               <button
                 key={r.id}
-                onClick={onOpenArticle}
+                onClick={() => onOpenArticle(r.id)}
                 className="text-xs cursor-pointer font-sans"
                 style={{
                   color: T.accentStrong,
@@ -262,22 +260,7 @@ function Bubble({
                 故障排除：{r.title} →
               </button>
             ))}
-            {(m.keys ?? []).map((k) => (
-              <span
-                key={k}
-                className="text-[11px]"
-                style={{
-                  fontFamily: MONO,
-                  color: T.textSec,
-                  background: T.surface,
-                  border: `1px solid ${T.border}`,
-                  padding: '3px 8px',
-                  borderRadius: 5,
-                }}
-              >
-                {k}
-              </span>
-            ))}
+            {!!m.keys?.length && <ConfigReferences names={m.keys} />}
           </div>
         )}
       </div>
@@ -449,10 +432,10 @@ function Composer({
 
 // ── Page ─────────────────────────────────────────────────────────────
 
-export default function Assistant({ onNav, onLogout, isAdmin, onAdminClick }: Props) {
+export default function Assistant({ cache, onNav, onLogout, isAdmin, onAdminClick }: Props) {
   const isMobile = useIsMobile();
   const articles = useApi<ArticleListItem[]>((signal) => fetchArticles({}, signal), []);
-  const chat = useAssistantChat(articles.data ?? []);
+  const chat = useAssistantChat(articles.data ?? [], cache);
   const scrollRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -460,7 +443,7 @@ export default function Assistant({ onNav, onLogout, isAdmin, onAdminClick }: Pr
     if (el) el.scrollTop = el.scrollHeight;
   }, [chat.msgs, chat.loading]);
 
-  const openArticle = () => onNav('troubleshooting');
+  const openArticle = (slug: string) => navigate('troubleshooting', slug);
 
   const header = (
     <div
@@ -536,6 +519,7 @@ export default function Assistant({ onNav, onLogout, isAdmin, onAdminClick }: Pr
         ))
       )}
       {chat.loading && <Typing />}
+      {!!chat.msgs.length && !chat.loading && <button className="text-accent font-semibold text-sm" onClick={() => navigate('issue-create')}>仍未解決，建立回報 →</button>}
     </>
   );
 

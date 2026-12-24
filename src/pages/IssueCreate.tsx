@@ -1,4 +1,6 @@
-import { useMemo, useState, useRef } from 'react';
+import { flatten } from '../parameters';
+import { useDetail } from '../hooks/useHashRoute';
+import { useEffect, useMemo, useState, useRef } from 'react';
 import { TopBar } from '../components/TopBar';
 import { NavHeader } from '../components/NavHeader';
 import { MobileNav } from '../components/MobileNav';
@@ -26,6 +28,8 @@ interface Props {
   onNav: (id: PageId) => void;
   onDone: (issueId?: string) => void;
   onCancel: () => void;
+  visible?: boolean;
+  onDraft?: (keep: boolean) => void;
   onLogout?: () => void;
   isAdmin?: boolean;
   onAdminClick?: () => void;
@@ -118,6 +122,7 @@ function MdEditor({
       </div>
       {tab === 'write' ? (
         <textarea
+          maxLength={5000}
           value={value}
           onChange={(e) => onChange(e.target.value)}
           className="block w-full px-4 py-3.5 border-0 outline-none resize-y font-mono text-[13px] text-text bg-white leading-[1.7]"
@@ -147,13 +152,8 @@ function ParamSelector({
   config: WorkbookData | null;
 }) {
   const [search, setSearch] = useState('');
-  const allKeys = useMemo(() => {
-    if (!config) return [];
-    const keys = new Set<string>();
-    Object.values(config).forEach((items) => items.forEach((p) => p.key && keys.add(p.key)));
-    return Array.from(keys).sort();
-  }, [config]);
-  const filtered = allKeys.filter((k) => k.includes(search));
+  const allKeys = useMemo(() => flatten(config ?? null).map(p => p.uid).sort(), [config]);
+  const filtered = allKeys.filter(k => k.toLowerCase().includes(search.trim().toLowerCase()));
   return (
     <div className="overflow-hidden" style={{ border: `1.5px solid ${T.border}`, borderRadius: 10 }}>
       <div
@@ -180,7 +180,7 @@ function ParamSelector({
               <button
                 key={k}
                 onClick={() => onChange(isOn ? '' : k)}
-                className="font-mono text-[11px] font-medium cursor-pointer transition-all duration-150"
+                className="font-mono break-all text-left text-[11px] font-medium cursor-pointer transition-all duration-150"
                 style={{
                   color: isOn ? T.accentStrong : T.textSec,
                   background: isOn ? T.accentBg : T.bg,
@@ -236,11 +236,23 @@ function CardHeader({
   );
 }
 
-function useIssueForm(onDone: (id?: string) => void) {
+type FailedUpload = { file: File; reason: string };
+
+function useIssueForm(onDone: (id?: string) => void, resetStep: () => void) {
+  const [failed, setFailed] = useState<FailedUpload[]>([]);
   const [title, setTitle] = useState('');
   const [severity, setSeverity] = useState<Severity>('medium');
   const [description, setDescription] = useState('');
-  const [relatedConfigKey, setRelatedConfigKey] = useState('');
+  const { id: initialParam } = useDetail('issue-create');
+  const [relatedConfigKey, setRelatedConfigKey] = useState(initialParam ?? '');
+  // 從另一個參數開啟草稿時更新位置，保留已填的文字和附件。
+  const lastParam = useRef(initialParam);
+  useEffect(() => {
+    if (initialParam && initialParam !== lastParam.current) {
+      lastParam.current = initialParam;
+      setRelatedConfigKey(initialParam);
+    }
+  }, [initialParam]);
   const [files, setFiles] = useState<File[]>([]);
   const [submitting, setSubmitting] = useState(false);
   const [submittedId, setSubmittedId] = useState<string | null>(null);
@@ -248,24 +260,32 @@ function useIssueForm(onDone: (id?: string) => void) {
   const [uploadWarning, setUploadWarning] = useState<string | null>(null);
 
   const addFiles = (incoming: FileList | File[]) => {
+    if (submitting) return;
     const list = Array.from(incoming);
-    const tooBig = list.find((f) => f.size > MAX_ATTACHMENT_MB * 1024 * 1024);
-    if (tooBig) {
-      setUploadWarning(`「${tooBig.name}」超過 ${MAX_ATTACHMENT_MB}MB 上限，未加入`);
-      return;
-    }
-    setUploadWarning(null);
-    // 同名檔只留一份
-    setFiles((prev) => {
-      const names = new Set(prev.map((f) => f.name));
-      return [...prev, ...list.filter((f) => !names.has(f.name))];
-    });
+    const limit = MAX_ATTACHMENT_MB * 1024 * 1024;
+    const skipped = list.filter((file) => file.size > limit);
+    setUploadWarning(skipped.length
+      ? `以下檔案超過 ${MAX_ATTACHMENT_MB} MB，未加入：${skipped.map((file) => file.name).join('、')}`
+      : null);
+    setFiles((prev) => [...prev, ...list.filter((file) => file.size <= limit)]);
   };
 
-  const removeFile = (name: string) => setFiles((prev) => prev.filter((f) => f.name !== name));
+  const removeFile = (index: number) => setFiles((prev) => prev.filter((_, i) => i !== index));
+
+  const upload = async (id: string, pending: File[]) => {
+    const failures: FailedUpload[] = [];
+    for (const file of pending) {
+      try {
+        await uploadIssueAttachment(id, file);
+      } catch (e) {
+        failures.push({ file, reason: e instanceof ApiError ? e.message : '請檢查網路連線' });
+      }
+    }
+    setFailed(failures);
+  };
 
   const submit = async () => {
-    if (!title.trim() || !description.trim()) return;
+    if (submitting || submittedId || !title.trim() || !description.trim()) return;
     setSubmitting(true);
     setError(null);
     try {
@@ -275,25 +295,28 @@ function useIssueForm(onDone: (id?: string) => void) {
         severity,
         related_config_key: relatedConfigKey.trim(),
       });
-      // 附件得等 issue 建立後才有 id 可掛；單檔失敗不讓整筆回報失敗
-      const failed: string[] = [];
-      for (const file of files) {
-        try {
-          await uploadIssueAttachment(issue.id, file);
-        } catch {
-          failed.push(file.name);
-        }
-      }
-      if (failed.length) setUploadWarning(`回報已建立，但這些附件上傳失敗：${failed.join('、')}`);
+      await upload(issue.id, files);
       setSubmittedId(issue.id);
     } catch (e) {
-      setError(e instanceof ApiError ? e.message : (e as Error).message);
+      setError((e as Error).message);
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const retry = async () => {
+    if (!submittedId || submitting || !failed.length) return;
+    setSubmitting(true);
+    try {
+      await upload(submittedId, failed.map(({ file }) => file));
     } finally {
       setSubmitting(false);
     }
   };
 
   const reset = () => {
+    resetStep();
+    setFailed([]);
     setTitle('');
     setSeverity('medium');
     setDescription('');
@@ -319,6 +342,8 @@ function useIssueForm(onDone: (id?: string) => void) {
     uploadWarning,
     submitting,
     submittedId,
+    failed,
+    retry,
     error,
     submit,
     reset,
@@ -338,7 +363,7 @@ function AttachmentCard({
 }: {
   files: File[];
   onAdd: (f: FileList | File[]) => void;
-  onRemove: (name: string) => void;
+  onRemove: (index: number) => void;
   warning: string | null;
 }) {
   const [dragging, setDragging] = useState(false);
@@ -392,16 +417,18 @@ function AttachmentCard({
           <line x1="12" y1="3" x2="12" y2="15" />
         </svg>
         <div className="text-[13px] font-semibold mb-1" style={{ color: T.textSec }}>
-          拖放檔案或點擊上傳
+          選擇檔案或拖放至此
         </div>
         <div className="text-[11px]" style={{ color: T.textMuted }}>
           支援 PNG、JPG、PDF、LOG 等格式，單檔最大 {MAX_ATTACHMENT_MB}MB
         </div>
       </button>
 
+      <p className="text-xs text-text-sec mt-2">請先遮蔽截圖及日誌中的個人資料。所有登入者均能查看附件。</p>
       {warning && (
         <div
-          className="text-xs mt-2"
+          role="alert"
+          className="text-xs mt-2 break-all"
           style={{
             color: T.amber,
             background: T.amberBg,
@@ -416,9 +443,9 @@ function AttachmentCard({
 
       {files.length > 0 && (
         <div className="mt-3">
-          {files.map((f) => (
+          {files.map((f, index) => (
             <div
-              key={f.name}
+              key={index}
               className="flex items-center gap-2 mb-1.5"
               style={{
                 background: T.surface,
@@ -435,7 +462,7 @@ function AttachmentCard({
               </span>
               <button
                 type="button"
-                onClick={() => onRemove(f.name)}
+                onClick={() => onRemove(index)}
                 title="移除"
                 className="flex-shrink-0 border-0 bg-transparent cursor-pointer text-sm leading-none"
                 style={{ color: T.textMuted }}
@@ -453,62 +480,65 @@ function AttachmentCard({
   );
 }
 
-function IssueCreateDesktop({ onNav, onDone, onCancel, onLogout, isAdmin, onAdminClick }: Props) {
-  const f = useIssueForm(onDone);
-  const config = useApi<WorkbookData>((signal) => fetchConfig(signal), []);
+type Step = 1 | 2 | 3;
+type FormProps = Props & {
+  f: ReturnType<typeof useIssueForm>;
+  config: WorkbookData | null;
+};
 
-  if (f.submittedId) {
-    return (
-      <div className="w-full h-full flex flex-col bg-bg">
-        <TopBar />
-        <NavHeader
-          active="issues"
-          onNav={onNav}
-          onLogout={onLogout}
-          isAdmin={isAdmin}
-          onAdminClick={onAdminClick}
-        />
-        <div className="flex-1 flex items-center justify-center">
-          <div className="text-center max-w-[400px]">
-            <div
-              className="w-[72px] h-[72px] rounded-full bg-green-bg mx-auto mb-5 flex items-center justify-center text-[32px]"
-              style={{
-                border: `2px solid ${T.greenBorder}`,
-                boxShadow: '0 8px 24px rgba(22,163,74,0.2)',
-              }}
-            >
-              ✓
-            </div>
-            <div className="text-[22px] font-extrabold text-text mb-2">回報已送出</div>
-            <div className="text-sm text-text-muted leading-[1.7] mb-2">
-              異常回報{' '}
-              <span className="font-mono font-semibold" style={{ color: T.accentStrong }}>
-                #{f.submittedId.slice(0, 8)}
-              </span>{' '}
-              已建立
-            </div>
-            <div className="text-[13px] text-text-muted mb-7">系統將通知相關負責人員跟進處理</div>
-            <div className="flex gap-2.5 justify-center">
-              <button
-                onClick={f.reset}
-                className="px-6 py-2.5 bg-white text-text-sec rounded-[10px] text-[13px] font-semibold cursor-pointer"
-                style={{ border: `1px solid ${T.border}` }}
-              >
-                再新增一筆
-              </button>
-              <button
-                onClick={f.finish}
-                className="px-6 py-2.5 bg-primary text-white border-0 rounded-[10px] text-[13px] font-semibold cursor-pointer"
-              >
-                查看回報列表
+function SubmissionResult({ f, onNav, onLogout, isAdmin, onAdminClick, mobile }: Omit<FormProps, 'config'> & {
+  mobile: boolean;
+}) {
+  const partial = f.failed.length > 0;
+  return (
+    <div className="w-full h-full flex flex-col bg-bg">
+      <TopBar />
+      <NavHeader active="issues" onNav={onNav} onLogout={onLogout}
+        isAdmin={isAdmin} onAdminClick={onAdminClick} mobile={mobile} />
+      <main className="flex-1 overflow-y-auto flex p-5">
+        <div className="m-auto text-center w-full max-w-md">
+          <div aria-hidden className={`w-16 h-16 rounded-full mx-auto mb-4 flex items-center justify-center text-3xl font-bold ${partial ? 'bg-amber-bg text-amber' : 'bg-green-bg text-green'}`}>
+            {partial ? '!' : '✓'}
+          </div>
+          <h1 className="font-extrabold text-xl mb-2">{partial ? '回報已建立，部分附件未上傳' : '回報已送出'}</h1>
+          <p className="text-sm text-text-sec mb-3">
+            可在「異常回報」搜尋編號 <strong className="font-mono text-accent-strong">{f.submittedId?.slice(0, 8)}</strong> 追蹤進度。
+          </p>
+          {f.files.length > 0 && (
+            <p role="status" className="text-sm font-semibold">
+              附件已上傳 {f.files.length - f.failed.length}/{f.files.length}
+            </p>
+          )}
+          {partial && (
+            <div role="alert" className="text-left my-4 rounded-lg border border-amber-border bg-amber-bg p-4 text-sm text-amber-900">
+              <p>以下附件上傳失敗，請在離開前重試，無須重新建立回報。</p>
+              <ul className="my-2 list-disc pl-5 break-all">
+                {f.failed.map(({ file, reason }, i) => <li key={i}>{file.name}（{reason}）</li>)}
+              </ul>
+              <button onClick={f.retry} disabled={f.submitting}
+                className="bg-primary text-white px-4 py-2 rounded-lg disabled:opacity-60">
+                {f.submitting ? '重試中…' : '重試失敗的附件'}
               </button>
             </div>
+          )}
+          <div className="flex gap-2.5 justify-center mt-6">
+            <button onClick={f.reset} disabled={f.submitting}
+              className="px-4 py-3 bg-white border border-border text-text-sec rounded-lg text-sm font-semibold">
+              再新增一筆
+            </button>
+            <button onClick={f.finish} disabled={f.submitting}
+              className="px-4 py-3 bg-primary text-white rounded-lg text-sm font-semibold">
+              查看回報列表
+            </button>
           </div>
         </div>
-      </div>
-    );
-  }
+      </main>
+      {mobile && <MobileNav active="issues" onNav={onNav} />}
+    </div>
+  );
+}
 
+function IssueCreateDesktop({ f, config, onNav, onCancel, onLogout, isAdmin, onAdminClick }: FormProps) {
   const submitEnabled = !!(f.title.trim() && f.description.trim()) && !f.submitting;
 
   return (
@@ -522,7 +552,7 @@ function IssueCreateDesktop({ onNav, onDone, onCancel, onLogout, isAdmin, onAdmi
         onAdminClick={onAdminClick}
       />
       <main className="flex-1 overflow-y-auto py-5">
-        <div className="max-w-[760px] mx-auto px-8">
+        <fieldset disabled={f.submitting} className="min-w-0 max-w-[760px] mx-auto px-8 disabled:pointer-events-none">
           <div className="flex items-center gap-2 mb-5 text-[13px] text-text-muted">
             <span className="text-accent cursor-pointer font-medium" onClick={onCancel}>
               異常回報
@@ -546,6 +576,7 @@ function IssueCreateDesktop({ onNav, onDone, onCancel, onLogout, isAdmin, onAdmi
                   標題 <span className="text-[11px] font-bold text-red">*</span>
                 </label>
                 <input
+                  maxLength={200}
                   value={f.title}
                   onChange={(e) => f.setTitle(e.target.value)}
                   className="w-full px-4 py-3 rounded-[10px] text-sm outline-none text-text"
@@ -608,7 +639,7 @@ function IssueCreateDesktop({ onNav, onDone, onCancel, onLogout, isAdmin, onAdmi
               <ParamSelector
                 selected={f.relatedConfigKey}
                 onChange={f.setRelatedConfigKey}
-                config={config.data}
+                config={config}
               />
               {f.relatedConfigKey && (
                 <div className="mt-2.5 flex flex-wrap gap-1.5">
@@ -689,74 +720,36 @@ function IssueCreateDesktop({ onNav, onDone, onCancel, onLogout, isAdmin, onAdmi
               {f.submitting ? '送出中…' : '送出回報'}
             </button>
           </div>
-        </div>
+        </fieldset>
       </main>
     </div>
   );
 }
 
-function IssueCreateMobile({ onNav, onDone, onLogout, isAdmin, onAdminClick }: Props) {
-  const [step, setStep] = useState<1 | 2 | 3>(1);
-  const f = useIssueForm(onDone);
-  const config = useApi<WorkbookData>((signal) => fetchConfig(signal), []);
+function IssueCreateMobile({ f, config, step, setStep, onNav, onLogout, isAdmin, onAdminClick }: FormProps & {
+  step: Step;
+  setStep: React.Dispatch<React.SetStateAction<Step>>;
+}) {
   const totalSteps = 3;
-
-  const sevLabels: Record<Severity, string> = {
-    critical: '緊急',
-    high: '高',
-    medium: '中',
-    low: '低',
-  };
-  const sevColors: Record<Severity, string> = {
-    critical: T.red,
-    high: T.amber,
-    medium: T.accent,
-    low: T.green,
-  };
-
-  if (f.submittedId) {
-    return (
-      <div className="w-full h-full flex flex-col bg-bg font-sans">
-        <TopBar />
-        <NavHeader
-          active="issues"
-          onNav={onNav}
-          onLogout={onLogout}
-          isAdmin={isAdmin}
-          onAdminClick={onAdminClick}
-          mobile
-        />
-        <div className="flex-1 flex items-center justify-center p-6">
-          <div className="text-center">
-            <div
-              className="w-16 h-16 rounded-full bg-green-bg mx-auto mb-4 flex items-center justify-center text-[28px]"
-              style={{ border: `2px solid ${T.greenBorder}` }}
-            >
-              ✓
-            </div>
-            <div className="text-lg font-extrabold text-text mb-2">回報已送出</div>
-            <div className="text-[13px] text-text-muted leading-[1.7] mb-5">
-              異常回報{' '}
-              <span className="font-mono" style={{ color: T.accentStrong }}>
-                {f.submittedId.slice(0, 8)}
-              </span>{' '}
-              已建立。
-            </div>
-            <button
-              onClick={f.finish}
-              className="w-full py-3 bg-primary text-white border-0 rounded-[10px] text-sm font-bold cursor-pointer"
-            >
-              返回列表
-            </button>
-          </div>
-        </div>
-        <MobileNav active="issues" onNav={onNav} />
-      </div>
-    );
-  }
+  const titleRef = useRef<HTMLInputElement>(null);
+  const descriptionRef = useRef<HTMLTextAreaElement>(null);
+  const [invalid, setInvalid] = useState<Step | null>(null);
 
   const canSubmit = !!(f.title.trim() && f.description.trim()) && !f.submitting;
   const proceed = () => {
+    if (!f.title.trim()) {
+      setInvalid(1);
+      setStep(1);
+      titleRef.current?.focus();
+      return;
+    }
+    if (step >= 2 && !f.description.trim()) {
+      setInvalid(2);
+      setStep(2);
+      descriptionRef.current?.focus();
+      return;
+    }
+    setInvalid(null);
     if (step < totalSteps) setStep((s) => (s + 1) as 1 | 2 | 3);
     else if (canSubmit) f.submit();
   };
@@ -790,7 +783,7 @@ function IssueCreateMobile({ onNav, onDone, onLogout, isAdmin, onAdminClick }: P
           />
         </div>
         <div className="flex justify-between mt-1.5">
-          {['基本資訊', '問題描述', '相關參數'].map((s, i) => (
+          {['基本資訊', '問題描述', '參數與附件'].map((s, i) => (
             <span
               key={s}
               className="text-[10px]"
@@ -805,7 +798,7 @@ function IssueCreateMobile({ onNav, onDone, onLogout, isAdmin, onAdminClick }: P
         </div>
       </div>
 
-      <main className="flex-1 overflow-y-auto p-4 pb-0">
+      <main key={step} className="flex-1 overflow-y-auto p-4">
         {step === 1 && (
           <>
             <div className="mb-4">
@@ -813,12 +806,17 @@ function IssueCreateMobile({ onNav, onDone, onLogout, isAdmin, onAdminClick }: P
                 標題 <span className="text-red text-[11px]">*</span>
               </label>
               <input
+                ref={titleRef}
+                maxLength={200}
+                aria-label="標題"
+                aria-invalid={invalid === 1 && !f.title.trim()}
                 value={f.title}
                 onChange={(e) => f.setTitle(e.target.value)}
                 className="w-full px-3.5 py-3 rounded-[10px] text-[15px] outline-none text-text"
                 style={{ border: `1.5px solid ${T.border}`, background: '#fafafa' }}
                 placeholder="請簡短描述異常情況"
               />
+              {invalid === 1 && !f.title.trim() && <p role="alert" className="text-sm text-red mt-1">請輸入標題</p>}
               <div className="text-[11px] text-text-muted mt-1">{f.title.length}/200 字元</div>
             </div>
             <div>
@@ -870,12 +868,17 @@ function IssueCreateMobile({ onNav, onDone, onLogout, isAdmin, onAdminClick }: P
               問題描述 <span className="text-red text-[11px]">*</span>
             </label>
             <textarea
+              ref={descriptionRef}
+              maxLength={5000}
+              aria-label="問題描述"
+              aria-invalid={invalid === 2 && !f.description.trim()}
               value={f.description}
               onChange={(e) => f.setDescription(e.target.value)}
               className="w-full px-3.5 py-3 rounded-[10px] text-sm font-mono outline-none text-text resize-none leading-[1.7]"
               style={{ border: `1.5px solid ${T.border}`, background: '#fafafa', minHeight: 200 }}
               placeholder={`請描述異常情況...\n\n重現步驟：\n1. \n2. \n\n預期行為：\n\n實際行為：`}
             />
+            {invalid === 2 && !f.description.trim() && <p role="alert" className="text-sm text-red mt-1">請填寫問題描述</p>}
             <div
               className="mt-2 px-3 py-2.5 bg-bg rounded-lg"
               style={{ border: `1px solid ${T.border}` }}
@@ -889,7 +892,7 @@ function IssueCreateMobile({ onNav, onDone, onLogout, isAdmin, onAdminClick }: P
         )}
 
         {step === 3 && (
-          <div>
+          <fieldset disabled={f.submitting} className="min-w-0 disabled:pointer-events-none">
             <label className="block text-[13px] font-semibold text-text-sec mb-2">
               相關設定參數{' '}
               <span className="text-[11px] font-normal text-text-muted">(選填)</span>
@@ -897,7 +900,7 @@ function IssueCreateMobile({ onNav, onDone, onLogout, isAdmin, onAdminClick }: P
             <ParamSelector
               selected={f.relatedConfigKey}
               onChange={f.setRelatedConfigKey}
-              config={config.data}
+              config={config}
             />
             {f.relatedConfigKey && (
               <div className="mt-3">
@@ -922,6 +925,10 @@ function IssueCreateMobile({ onNav, onDone, onLogout, isAdmin, onAdminClick }: P
                 </span>
               </div>
             )}
+            <div className="mt-5">
+              <div className="text-[13px] font-semibold text-text-sec mb-2">附件（選填）</div>
+              <AttachmentCard files={f.files} onAdd={f.addFiles} onRemove={f.removeFile} warning={f.uploadWarning} />
+            </div>
             <div
               className="mt-5 bg-bg p-3.5 rounded-[10px]"
               style={{ border: `1px solid ${T.border}` }}
@@ -936,14 +943,14 @@ function IssueCreateMobile({ onNav, onDone, onLogout, isAdmin, onAdminClick }: P
                 </div>
                 <div className="flex gap-2.5 text-xs">
                   <span className="text-text-muted w-[60px] flex-shrink-0">嚴重度</span>
-                  <span className="font-bold" style={{ color: sevColors[f.severity] }}>
-                    {sevLabels[f.severity]}
+                  <span className="font-bold" style={{ color: sevStyle[f.severity].color }}>
+                    {sevStyle[f.severity].label}
                   </span>
                 </div>
                 <div className="flex gap-2.5 text-xs">
                   <span className="text-text-muted w-[60px] flex-shrink-0">描述</span>
                   <span style={{ color: f.description ? T.text : T.textMuted }}>
-                    {f.description ? `${f.description.slice(0, 40)}…` : '（未填寫）'}
+                    {f.description.length > 40 ? `${f.description.slice(0, 40)}…` : f.description || '（未填寫）'}
                   </span>
                 </div>
                 {f.relatedConfigKey && (
@@ -962,7 +969,7 @@ function IssueCreateMobile({ onNav, onDone, onLogout, isAdmin, onAdminClick }: P
                 送出失敗：{f.error}
               </div>
             )}
-          </div>
+          </fieldset>
         )}
       </main>
 
@@ -973,6 +980,7 @@ function IssueCreateMobile({ onNav, onDone, onLogout, isAdmin, onAdminClick }: P
         {step > 1 && (
           <button
             onClick={() => setStep((s) => Math.max(1, s - 1) as 1 | 2 | 3)}
+            disabled={f.submitting}
             className="px-5 py-3 bg-white text-text-sec rounded-[10px] text-sm font-semibold cursor-pointer"
             style={{ border: `1px solid ${T.border}` }}
           >
@@ -981,6 +989,7 @@ function IssueCreateMobile({ onNav, onDone, onLogout, isAdmin, onAdminClick }: P
         )}
         <button
           onClick={proceed}
+          disabled={f.submitting}
           className="flex-1 py-3 text-white border-0 rounded-[10px] text-sm font-bold transition-all duration-200"
           style={{
             background: step < totalSteps || canSubmit ? T.primary : '#94a3b8',
@@ -996,5 +1005,15 @@ function IssueCreateMobile({ onNav, onDone, onLogout, isAdmin, onAdminClick }: P
 
 export default function IssueCreate(props: Props) {
   const isMobile = useIsMobile();
-  return isMobile ? <IssueCreateMobile {...props} /> : <IssueCreateDesktop {...props} />;
+  const [step, setStep] = useState<Step>(1);
+  const f = useIssueForm(props.onDone, () => setStep(1));
+  const { data: config } = useApi(fetchConfig, []);
+  const dirty = !!(f.title || f.description || f.files.length || f.severity !== 'medium' || step > 1);
+  const keep = f.submitting || (f.submittedId ? f.failed.length > 0 : dirty);
+  useEffect(() => { props.onDraft?.(keep); }, [props.onDraft, keep]);
+  if (props.visible === false) return null;
+  if (f.submittedId) return <SubmissionResult {...props} f={f} mobile={isMobile} />;
+  return isMobile
+    ? <IssueCreateMobile {...props} f={f} config={config} step={step} setStep={setStep} />
+    : <IssueCreateDesktop {...props} f={f} config={config} />;
 }

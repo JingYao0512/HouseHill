@@ -236,6 +236,8 @@ export interface ConfigDiff {
 }
 
 export interface ConfigPreview {
+  references_checked?: boolean;
+  reference_warnings?: { slug: string; title: string; key: string; matches: number }[];
   filename: string;
   size: number;
   sheets: SheetCount[];
@@ -324,13 +326,27 @@ export const addIssueComment = (id: string, text: string) =>
   api.post<Issue>(`/api/issues/${id}/comments`, { text });
 
 // ── 異常回報附件 ─────────────────────────────────────────────────────
-// 下載路由不需驗證，可直接放進 img src。上傳開放登入者，刪除需 manager 以上。
+// name 為儲存識別碼。舊版伺服器沒有提供 display_name 時沿用 name。
+export interface IssueAttachment extends ArticleAttachment {
+  display_name?: string;
+}
 
-export const issueAttachmentUrl = (issueId: string, name: string) =>
-  `${API_BASE}/api/issues/attachments/${encodeURIComponent(issueId)}/${encodeURIComponent(name)}`;
+export async function fetchIssueAttachment(issueId: string, name: string, signal?: AbortSignal) {
+  const path = `/api/issues/attachments/${encodeURIComponent(issueId)}/${encodeURIComponent(name)}`;
+  const token = auth.getToken();
+  const response = await fetch(API_BASE + path, {
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
+    signal,
+  });
+  if (!response.ok) {
+    handleUnauthorized(response.status, path, !!token);
+    throw new ApiError(response.status, '無法讀取附件');
+  }
+  return response.blob();
+}
 
 export const fetchIssueAttachments = (issueId: string, signal?: AbortSignal) =>
-  api.get<ArticleAttachment[]>(`/api/issues/${encodeURIComponent(issueId)}/attachments`, signal);
+  api.get<IssueAttachment[]>(`/api/issues/${encodeURIComponent(issueId)}/attachments`, signal);
 
 /** 後端一次收一個檔（欄位名 file）。 */
 export async function uploadIssueAttachment(
@@ -459,12 +475,14 @@ export interface RequirementImportReport {
   source_file: string;
   existing_total: number;
   rows_total: number;
+  skipped_rows: number;
   /** 有匯入資料的分頁與其對應軟體 */
   sheets: { sheet: string; software: RequirementSoftware; rows: number }[];
   new: ImportRow[];
   similar: {
     row: ImportRow;
-    existing: { id: string; content: string; status: string };
+    reason: 'cross_product' | 'similar';
+    existing: { id: string; content: string; status: string; software: string; ref?: string };
     /** 0–1 */
     score: number;
   }[];
@@ -472,7 +490,7 @@ export interface RequirementImportReport {
   /** 列層級提示：未知進度（→未評估）、日期無法解析、檔案內重複…… */
   warnings: ImportWarning[];
   /** 分頁層級提示：分頁名稱不是已知軟體、找不到表頭……（整頁略過） */
-  notes: { sheet: string; message: string }[];
+  notes: { sheet: string; message: string; unknown?: boolean; mappable?: boolean; skipped: number }[];
 }
 
 export interface RequirementImportResult {
@@ -480,18 +498,30 @@ export interface RequirementImportResult {
   created: number;
   skipped_duplicate: number;
   skipped_similar: number;
+  skipped_rows: number;
 }
 
-export const previewRequirementImport = (file: File) =>
-  sendForm<RequirementImportReport>('POST', '/api/requirements/import/preview', fileForm(file));
-
-export const commitRequirementImport = (file: File, includeRefs: string[]) => {
+export const previewRequirementImport = (file: File, mapping: Record<string, string>) => {
   const fd = fileForm(file);
-  fd.append('include', includeRefs.join(','));
+  fd.append('sheet_map', JSON.stringify(mapping));
+  return sendForm<RequirementImportReport>('POST', '/api/requirements/import/preview', fd);
+};
+
+export const commitRequirementImport = (
+  file: File, includeRefs: string[], mapping: Record<string, string>, newRefs: string[]
+) => {
+  const fd = fileForm(file);
+  fd.append('sheet_map', JSON.stringify(mapping));
+  fd.append('approved', JSON.stringify([...newRefs, ...includeRefs]));
+  includeRefs.forEach(ref => fd.append('include_ref', ref));
   return sendForm<RequirementImportResult>('POST', '/api/requirements/import', fd);
 };
 
 export interface ArticleListItem {
+  search_text?: string;
+  product?: string;
+  version?: string;
+  verified_at?: string;
   slug: string;
   title: string;
   category: string;
@@ -515,18 +545,19 @@ export interface ArticleFull extends ArticleListItem {
 }
 
 export const fetchArticles = (
-  params: { q?: string; category?: string } = {},
+  params: { q?: string; category?: string; index?: boolean } = {},
   signal?: AbortSignal
 ) => {
   const search = new URLSearchParams();
   if (params.q) search.set('q', params.q);
+  if (params.index) search.set('index', '1');
   if (params.category && params.category !== '全部') search.set('category', params.category);
   const qs = search.toString();
   return api.get<ArticleListItem[]>(`/api/troubleshooting/articles${qs ? `?${qs}` : ''}`, signal);
 };
 
 export const fetchArticle = (slug: string, signal?: AbortSignal) =>
-  api.get<ArticleFull>(`/api/troubleshooting/articles/${slug}`, signal);
+  api.get<ArticleFull>(`/api/troubleshooting/articles/${encodeURIComponent(slug)}`, signal);
 
 /** 附件圖片的直接網址（此路由不需驗證，可直接放進 img src）。 */
 export const attachmentUrl = (slug: string, name: string) =>

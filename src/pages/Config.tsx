@@ -1,4 +1,8 @@
-import { useState, useMemo, Fragment } from 'react';
+import { navigate, useDetail } from '../hooks/useHashRoute';
+import { useViewState } from '../hooks/useViewState';
+import { flatten, resolveParam, type Param } from '../parameters';
+import MissingDetail from '../components/MissingDetail';
+import { useEffect, useState, useMemo, Fragment } from 'react';
 import { TopBar } from '../components/TopBar';
 import { NavHeader } from '../components/NavHeader';
 import { MobileNav } from '../components/MobileNav';
@@ -8,7 +12,6 @@ import {
   fetchConfig,
   fetchConfigSheetOrder,
   fetchArticles,
-  type ConfigItem,
   type WorkbookData,
   type ArticleListItem,
 } from '../api';
@@ -26,8 +29,6 @@ interface Props {
   onAdminClick?: () => void;
 }
 
-/** 攤平後的參數：帶上所屬分頁，並給一個全域唯一 id（key 會跨分頁重複，共 17 個）。 */
-type Param = ConfigItem & { sheet: string; uid: string };
 
 const isBlank = (v: string) => !v || v.trim() === '' || v.trim() === '-';
 const show = (v: string) => (isBlank(v) ? '—' : v.trim());
@@ -68,15 +69,6 @@ function orderSheets(data: WorkbookData | null, order: string[] | null): string[
   const keys = Object.keys(data);
   const ordered = (order ?? []).filter((s) => s in data);
   return [...ordered, ...keys.filter((s) => !ordered.includes(s))];
-}
-
-function flatten(data: WorkbookData | null, sheets: string[]): Param[] {
-  if (!data) return [];
-  return sheets.flatMap((sheet) =>
-    (data[sheet] ?? [])
-      .filter((i) => i.key)
-      .map((i) => ({ ...i, sheet, uid: `${sheet}|${i.section}|${i.key}` }))
-  );
 }
 
 function matches(p: Param, q: string) {
@@ -200,24 +192,26 @@ function CfgRow({
   open: boolean;
   onToggle: () => void;
   related: ArticleListItem[];
-  onOpenArticle: () => void;
+  onOpenArticle: (slug: string) => void;
   mobile?: boolean;
   last?: boolean;
 }) {
-  const [copied, setCopied] = useState(false);
+  const [copied, setCopied] = useState('');
   const uiSettable = p.ui_settable?.trim().toUpperCase() === 'YES';
-  const line = `${p.key} = ${isBlank(p.default) ? '' : p.default.trim()}`;
-
-  const copy = (e: React.MouseEvent) => {
-    e.stopPropagation();
+  const blank = isBlank(p.default);
+  const copy = async () => {
     try {
-      navigator.clipboard.writeText(line);
+      await navigator.clipboard.writeText(blank ? p.key : `${p.key} = ${p.default.trim()}`);
+      setCopied('已複製');
     } catch {
-      /* 剪貼簿不可用時靜默略過 */
+      setCopied('複製失敗');
     }
-    setCopied(true);
-    setTimeout(() => setCopied(false), 1400);
+    setTimeout(() => setCopied(''), 1600);
   };
+
+  useEffect(() => {
+    if (open) document.getElementById(p.uid)?.scrollIntoView?.({ block: 'nearest' });
+  }, [open, p.uid]);
 
   // 預設值徽章：長值在分隔符號處換行，不再撐開整列。
   const defaultText = show(p.default);
@@ -241,9 +235,9 @@ function CfgRow({
   );
 
   return (
-    <div style={{ borderBottom: last ? 'none' : `1px solid ${T.borderLight}` }}>
+    <div id={p.uid} style={{ borderBottom: last ? 'none' : `1px solid ${T.borderLight}` }}>
       <button
-        onClick={onToggle}
+        aria-expanded={open} onClick={onToggle}
         className="w-full flex items-center border-0 cursor-pointer text-left font-sans transition-colors duration-150"
         style={{
           gap: mobile ? 10 : 16,
@@ -324,9 +318,9 @@ function CfgRow({
             {/* 長值換行顯示，不用橫向捲動（手機上捲動條容易看不到後半段） */}
             <span className="flex-1 min-w-0 pt-[3px] leading-[1.6]" style={WRAP}>
               <span style={{ color: '#93c5fd' }}>{p.key}</span>
-              {' = '}
+              {blank ? '（未提供預設值）' : ' = '}
               <span style={{ color: '#fde68a' }}>
-                <Breakable text={defaultText} />
+                {!blank && <Breakable text={defaultText} />}
               </span>
             </span>
             <button
@@ -339,7 +333,7 @@ function CfgRow({
                 padding: '4px 10px',
               }}
             >
-              {copied ? '已複製' : '複製'}
+              {copied || (blank ? '僅複製名稱' : '複製')}
             </button>
           </div>
 
@@ -376,6 +370,9 @@ function CfgRow({
             <span>{uiSettable ? '可由軟體介面設定' : '需修改設定檔'}</span>
           </div>
 
+          <button className="mt-3 text-xs font-semibold text-accent" onClick={() => navigate('issue-create', p.uid)}>
+            回報此參數的異常 →
+          </button>
           {related.length > 0 && (
             <div className="mt-3">
               <div className="text-[11px] font-bold mb-1.5" style={{ color: T.textMuted }}>
@@ -385,7 +382,7 @@ function CfgRow({
                 {related.map((a) => (
                   <button
                     key={a.slug}
-                    onClick={onOpenArticle}
+                    onClick={() => onOpenArticle(a.slug)}
                     className="text-xs cursor-pointer font-sans max-w-full text-left"
                     style={{
                       ...WRAP,
@@ -414,12 +411,10 @@ function CfgBody({
   mobile,
   query,
   setQuery,
-  onNav,
 }: {
   mobile?: boolean;
   query: string;
   setQuery: (q: string) => void;
-  onNav: (id: PageId) => void;
 }) {
   // 設定內容與分頁排序並行讀取；排序失敗不影響內容顯示（退回預設順序）。
   const { data: loaded, loading, error, reload } = useApi(
@@ -435,12 +430,12 @@ function CfgBody({
   const data = loaded?.[0] ?? null;
   const sheetOrder = loaded?.[1] ?? null;
   const articles = useApi<ArticleListItem[]>((signal) => fetchArticles({}, signal), []);
-  const [cat, setCat] = useState('全部');
-  const [open, setOpen] = useState<string | null>(null);
+  const [cat, setCat] = useViewState('category', '全部');
+  const { id: open, select: setOpen } = useDetail('config', !!data);
 
   const sheets = useMemo(() => orderSheets(data, sheetOrder), [data, sheetOrder]);
   const all = useMemo(() => flatten(data, sheets), [data, sheets]);
-  const matched = useMemo(() => all.filter((p) => matches(p, query)), [all, query]);
+  const matched = useMemo(() => all.filter(p => matches(p, query) || p.uid === open), [all, query, open]);
 
   const counts = useMemo(() => {
     const c: Record<string, number> = { 全部: matched.length };
@@ -452,27 +447,31 @@ function CfgBody({
 
   /** 晶片依「分頁」篩選；群組再依 section 細分（System 有 147 項，只分到分頁太粗）。 */
   const groups = useMemo(() => {
-    const visible = matched.filter((p) => cat === '全部' || p.sheet === cat);
+    const exact = (p: Param) => p.key.toLowerCase() === query.trim().toLowerCase();
+    const visible = matched.filter((p) => cat === '全部' || p.sheet === cat || p.uid === open)
+      .sort((a, b) => Number(exact(b)) - Number(exact(a)));
     const out: { id: string; sheet: string; section: string; items: Param[] }[] = [];
     visible.forEach((p) => {
-      const id = `${p.sheet}|${p.section}`;
+      const id = JSON.stringify([exact(p), p.sheet, p.section]);
       const g = out.find((x) => x.id === id);
       if (g) g.items.push(p);
       else out.push({ id, sheet: p.sheet, section: p.section, items: [p] });
     });
     return out;
-  }, [matched, cat]);
+  }, [matched, cat, open, query]);
 
   /** key → 有引用該 key 的故障排除文章 */
   const relatedByKey = useMemo(() => {
-    const m: Record<string, ArticleListItem[]> = {};
+    const m = new Map<string, ArticleListItem[]>();
     (articles.data ?? []).forEach((a) => {
       (a.related_config_keys ?? []).forEach((k) => {
-        (m[k] ||= []).push(a);
+        for (const p of resolveParam(all, k)) {
+          m.set(p.uid, [...(m.get(p.uid) ?? []), a]);
+        }
       });
     });
     return m;
-  }, [articles.data]);
+  }, [articles.data, all]);
 
   return (
     <div
@@ -495,11 +494,11 @@ function CfgBody({
         搜尋要調整的設定，點選即可查看寫法與相關說明
       </div>
 
-      <CfgSearch value={query} onChange={setQuery} mobile={mobile} />
+      <CfgSearch value={query} onChange={q => { setOpen(null); setQuery(q); }} mobile={mobile} />
 
       {sheets.length > 0 && (
         <div className="mt-3">
-          <CfgChips cats={sheets} value={cat} onChange={setCat} counts={counts} mobile={mobile} />
+          <CfgChips cats={sheets} value={cat} onChange={c => { setOpen(null); setCat(c); }} counts={counts} mobile={mobile} />
         </div>
       )}
 
@@ -518,6 +517,7 @@ function CfgBody({
         <strong>注意：</strong>修改設定後需重啟服務方能生效
       </div>
 
+      {open && data && !all.some(p => p.uid === open) && <MissingDetail name="設定" back={() => setOpen(null)} />}
       {loading && <LoadingState />}
       {error && <ErrorState message={error} onRetry={reload} />}
 
@@ -573,8 +573,8 @@ function CfgBody({
                   last={i === g.items.length - 1}
                   open={open === p.uid}
                   onToggle={() => setOpen(open === p.uid ? null : p.uid)}
-                  related={relatedByKey[p.key] ?? []}
-                  onOpenArticle={() => onNav('troubleshooting')}
+                  related={relatedByKey.get(p.uid) ?? []}
+                  onOpenArticle={slug => navigate('troubleshooting', slug)}
                 />
               ))}
             </div>
@@ -588,7 +588,7 @@ function CfgBody({
 
 export default function Config({ onNav, onLogout, isAdmin, onAdminClick }: Props) {
   const isMobile = useIsMobile();
-  const [query, setQuery] = useState('');
+  const [query, setQuery] = useViewState('query', '');
 
   return (
     <div className="w-full h-full flex flex-col bg-bg font-sans">
@@ -596,14 +596,13 @@ export default function Config({ onNav, onLogout, isAdmin, onAdminClick }: Props
       <NavHeader
         active="config"
         onNav={onNav}
-        onSearch={setQuery}
         onLogout={onLogout}
         isAdmin={isAdmin}
         onAdminClick={onAdminClick}
         mobile={isMobile}
       />
       <main className="flex-1 overflow-y-auto">
-        <CfgBody mobile={isMobile} query={query} setQuery={setQuery} onNav={onNav} />
+        <CfgBody mobile={isMobile} query={query} setQuery={setQuery} />
       </main>
       {isMobile && <MobileNav active="config" onNav={onNav} />}
     </div>

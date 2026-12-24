@@ -1,3 +1,6 @@
+import { useDetail, hrefFor } from '../hooks/useHashRoute';
+import { useViewState } from '../hooks/useViewState';
+import MissingDetail from '../components/MissingDetail';
 import { useState, useMemo, useEffect, useRef } from 'react';
 import { TopBar } from '../components/TopBar';
 import { NavHeader } from '../components/NavHeader';
@@ -140,12 +143,12 @@ function VersionCard({
       }}
     >
       <div className="flex items-center gap-2 mb-2 flex-wrap">
-        <span
-          className="font-extrabold text-text"
+        <a href={hrefFor('release-notes', v.slug)} title="此版本的永久連結"
+          className="font-extrabold text-text hover:underline"
           style={{ fontFamily: MONO, fontSize: mobile ? 16 : 18 }}
         >
           <Highlight text={v.version} query={query} />
-        </span>
+        </a>
         <span
           className="text-[10px] font-bold"
           style={{
@@ -504,12 +507,13 @@ export default function ReleaseNotes({ onNav, onLogout, isAdmin, isManager, onAd
   // 左側清單需要額外 ~232px；空間不夠時（含平板）只顯示時間軸
   const showList = useMediaQuery('(min-width: 1180px)');
   const versions = useApi<ReleaseVersionListItem[]>((signal) => fetchVersions(signal), []);
-  const [filter, setFilter] = useState<'all' | KindId>('all');
-  const [query, setQuery] = useState('');
+  const [filter, setFilter] = useViewState<'all' | KindId>('filter', 'all');
+  const [query, setQuery] = useViewState('query', '');
   const [editing, setEditing] = useState(false);
   const [active, setActive] = useState<string | null>(null);
   const mainRef = useRef<HTMLElement | null>(null);
 
+  const { id, select, back } = useDetail('release-notes', !!versions.data);
   const list = versions.data ?? [];
   const typeMap = useMemo(() => buildTypeMap(list), [list]);
   const allChanges = useMemo(() => list.flatMap(changesOf), [list]);
@@ -548,9 +552,18 @@ export default function ReleaseNotes({ onNav, onLogout, isAdmin, isManager, onAd
     const el = document.getElementById(anchorId(slug));
     const main = mainRef.current;
     if (!el || !main) return;
-    main.scrollTo({ top: main.scrollTop + el.getBoundingClientRect().top - main.getBoundingClientRect().top - 12, behavior: 'smooth' });
+    main.scrollTo?.({ top: main.scrollTop + el.getBoundingClientRect().top - main.getBoundingClientRect().top - 12, behavior: 'smooth' });
     setActive(slug);
   };
+
+  useEffect(() => {
+    if (!id) return;
+    if (list.some(v => v.slug === id) && !items.some(item => item.v.slug === id)) {
+      setFilter('all');
+      setQuery('');
+    }
+    jumpTo(id);
+  }, [id, items, isMobile]);
 
   return (
     <div className="w-full h-full flex flex-col bg-bg font-sans relative">
@@ -558,7 +571,6 @@ export default function ReleaseNotes({ onNav, onLogout, isAdmin, isManager, onAd
       <NavHeader
         active="release-notes"
         onNav={onNav}
-        onSearch={setQuery}
         onLogout={onLogout}
         isAdmin={isAdmin}
         onAdminClick={onAdminClick}
@@ -566,7 +578,7 @@ export default function ReleaseNotes({ onNav, onLogout, isAdmin, isManager, onAd
       />
       <div className="flex flex-1 overflow-hidden">
         {showList && !isMobile && !versions.loading && !versions.error && (
-          <VersionList items={items} total={versionTotal} active={active} onPick={jumpTo} />
+          <VersionList items={items} total={versionTotal} active={active} onPick={slug => slug === id ? jumpTo(slug) : select(slug)} />
         )}
         <main ref={mainRef} className="flex-1 overflow-y-auto">
           <div
@@ -606,7 +618,7 @@ export default function ReleaseNotes({ onNav, onLogout, isAdmin, isManager, onAd
                 </div>
               </div>
               <div className="flex items-center gap-2">
-                <RnFilter value={filter} onChange={setFilter} all={allChanges} />
+                <RnFilter value={filter} onChange={kind => { select(null); setFilter(kind); }} all={allChanges} />
                 {isManager && (
                   <button
                     onClick={() => setEditing(true)}
@@ -626,7 +638,7 @@ export default function ReleaseNotes({ onNav, onLogout, isAdmin, isManager, onAd
             </div>
 
             <div style={{ marginBottom: isMobile ? 8 : 18 }}>
-              <RnSearch value={query} onChange={setQuery} mobile={isMobile} />
+              <RnSearch value={query} onChange={q => { select(null); setQuery(q); }} mobile={isMobile} />
               {query.trim() && !versions.loading && (
                 <div className="text-xs mt-2 px-0.5" style={{ color: T.textMuted }}>
                   找到 {items.length} 個版本、{items.reduce((n, x) => n + x.changes.length, 0)} 項變更
@@ -634,6 +646,7 @@ export default function ReleaseNotes({ onNav, onLogout, isAdmin, isManager, onAd
               )}
             </div>
 
+            {id && versions.data && !list.some(v => v.slug === id) && <MissingDetail name="版本" back={back} />}
             {versions.loading && <LoadingState />}
             {versions.error && <ErrorState message={versions.error} onRetry={versions.reload} />}
             {!versions.loading && !versions.error && (
