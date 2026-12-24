@@ -1,8 +1,8 @@
 import { useMemo, useRef } from 'react';
 import { Badge } from './Badge';
 import { EmptyState } from './States';
-import { T, reqmtStatusOf, softwareOf, priStyle } from '../tokens';
-import type { Requirement } from '../api';
+import { T, regionOf, reqmtStatusOf, softwareOf, priStyle } from '../tokens';
+import { requirementPreview, requirementTitle, type Requirement } from '../api';
 
 // ── 日期與排程判斷（需求頁共用）──────────────────────────────────────
 
@@ -42,7 +42,6 @@ export const daysBetween = (a: string, b: string) => Math.round((utc(b) - utc(a)
 const WEEKDAY = ['日', '一', '二', '三', '四', '五', '六'];
 const weekdayOf = (ymd: string) => WEEKDAY[new Date(utc(ymd)).getUTCDay()];
 const shortDate = (ymd: string) => `${Number(ymd.slice(5, 7))}/${Number(ymd.slice(8, 10))}`;
-const firstLine = (s: string) => (s || '（無內容）').split('\n')[0];
 
 /** 預計完成日比希望完成日晚幾天（≤0 或缺任一日期回 0） */
 export function lateDays(r: Requirement) {
@@ -183,16 +182,26 @@ function ScheduleRow({
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-2 mb-1">
             <span className="flex-1 min-w-0 text-sm font-semibold text-text truncate">
-              {firstLine(req.content)}
+              {requirementTitle(req)}
             </span>
             <span className="text-xs font-bold whitespace-nowrap">
               <Countdown req={req} today={today} />
             </span>
           </div>
+          {requirementPreview(req) && (
+            <div className="text-xs text-text-sec leading-[1.6] mb-1.5 line-clamp-2 break-words">
+              {requirementPreview(req)}
+            </div>
+          )}
           <div className="flex items-center gap-x-3 gap-y-1 flex-wrap text-xs text-text-muted">
             {sw && (
               <Badge color={sw.color} bg={sw.bg} border={sw.border} size="sm">
                 {sw.label}
+              </Badge>
+            )}
+            {regionOf(req.region) && (
+              <Badge color={T.textSec} bg={T.bg} border={T.border} size="sm">
+                {regionOf(req.region)}
               </Badge>
             )}
             <Badge color={pr.color} bg={pr.bg} border={pr.border} size="sm">

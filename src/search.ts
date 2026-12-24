@@ -1,6 +1,6 @@
-import { fetchArticles, fetchConfig, fetchIssues, fetchRequirements, fetchVersions } from './api';
+import { fetchArticles, fetchConfig, fetchIssues, fetchRequirements, fetchVersions, requirementTitle } from './api';
 import { flatten } from './parameters';
-import { softwareOf } from './tokens';
+import { regionOf, softwareOf } from './tokens';
 
 export const scopes = {
   config: '設定指引', troubleshooting: '故障排除', issues: '異常回報',
@@ -31,8 +31,8 @@ const sources: Record<Scope, (s: AbortSignal) => Promise<Entry[]>> = {
       編號: i.id, 參數: i.related_config_key, 描述: i.description, 留言: i.comments?.map(c => c.text).join(" ") },
   })),
   requirements: async s => (await fetchRequirements({}, s)).map(r => ({
-    id: r.id, title: r.content, detail: softwareOf(r.software)?.label || '未指定產品',
-    fields: { 編號: r.id, 開發編號: r.dev_id, 版本: r.target_version, 需求來源: r.requester, 負責人: r.assignee, 產品: softwareOf(r.software)?.label },
+    id: r.id, title: requirementTitle(r), detail: softwareOf(r.software)?.label || '未指定產品',
+    fields: { 內容: r.content, 編號: r.id, 開發編號: r.dev_id, 版本: r.target_version, 需求來源: r.requester, 負責人: r.assignee, 產品: softwareOf(r.software)?.label, 區域: regionOf(r.region) },
   })),
   'release-notes': async s => (await fetchVersions(s)).map(v => ({
     id: v.slug, title: v.version, detail: v.date,

@@ -1,7 +1,7 @@
 import { downloadBlob } from '../download';
 import { useState } from 'react';
 import {
-  auth, fetchRequirements, fetchVersions, issueAssignees, reopenIssue, updateIssue, type Issue, type IssueStatus,
+  auth, fetchRequirements, fetchVersions, issueAssignees, reopenIssue, requirementTitle, updateIssue, type Issue, type IssueStatus,
 } from '../api';
 import { useApi } from '../hooks/useApi';
 import { hrefFor } from '../hooks/useHashRoute';
@@ -69,7 +69,7 @@ function Editor({issue, onUpdated, cancel}: Props & {cancel: () => void}) {
       {form.requirement_id && !requirements.data?.some(r => r.id === form.requirement_id) &&
         <option value={form.requirement_id}>{form.requirement_id}</option>}
       {requirements.data?.map(r => <option key={r.id} value={r.id}>
-        {softwareOf(r.software)?.label ?? '未指定'} · {r.content.slice(0,60)} · {r.id.slice(0,8)}
+        {softwareOf(r.software)?.label ?? '未指定'} · {requirementTitle(r).slice(0,60)} · {r.id.slice(0,8)}
       </option>)}
     </select></label>
     {[people,releases,requirements].map((api,i) => api.error && <button key={i} onClick={api.reload} className="text-red">

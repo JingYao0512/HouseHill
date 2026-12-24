@@ -17,13 +17,15 @@
 
   body {
     margin: 0;
-    font-family: 'Inter', system-ui, sans-serif;
-    background: #f8fafc;
-    color: #0f172a;
+    @apply font-sans bg-bg text-text;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
   }
 
+  :focus-visible { outline: 3px solid #659dff; outline-offset: 2px; }
+  button:enabled { cursor: pointer; }
+  button:disabled { cursor: not-allowed; }
+  input::placeholder, textarea::placeholder { color: #66768c; }
   input,
   textarea,
   button,
@@ -389,3 +391,47 @@
     font-size: 16px;
   }
 }
+
+/* Navigation */
+.hh-header {
+  @apply flex items-center shrink-0 border-b border-border bg-white;
+  gap: clamp(16px, 2.3vw, 44px);
+  height: 66px;
+  padding: 0 clamp(16px, 2.4vw, 48px);
+}
+.hh-nav-item, .hh-tool, .hh-local-filter {
+  @apply flex items-center gap-2 whitespace-nowrap text-sm font-semibold text-text-sec transition-colors;
+}
+.hh-nav-item { padding: 0 clamp(8px, .95vw, 20px); position: relative; }
+.hh-nav-item:hover, .hh-nav-item[aria-current], .hh-tool:hover { @apply text-accent; }
+.hh-nav-item[aria-current]::after {
+  content: '';
+  position: absolute;
+  inset: auto 10px 0;
+  border-radius: 3px 3px 0 0;
+  height: 3px;
+  background: currentColor;
+}
+.hh-tool { @apply rounded-lg p-2 shrink-0 hover:bg-accent-bg; font-size: 13px; }
+.hh-local-filter { @apply min-w-0 rounded-lg bg-bg px-2.5 py-2 text-[13px] font-normal focus-within:ring-2 focus-within:ring-accent; width: clamp(132px, 12vw, 200px); }
+.hh-mobile-nav {
+  @apply grid grid-cols-6 border-t border-border bg-white z-20 shrink-0;
+  padding-bottom: env(safe-area-inset-bottom);
+}
+.hh-mobile-nav button { @apply flex flex-col items-center gap-1 text-xs py-2.5 font-semibold text-text-muted; }
+.hh-mobile-nav button[aria-current] { @apply text-accent; box-shadow: inset 0 2px currentColor; }
+@media (min-width: 768px) and (max-width: 939px) {
+  .hh-header { padding-inline: 12px; gap: 10px; }
+  .hh-header > div:first-child span { display: none; }
+  .hh-nav-item { padding-inline: 5px; font-size: 13px; }
+}
+@media (max-width: 767px) {
+  .hh-header { padding-inline: 16px; height: 56px; gap: 6px; }
+  .hh-header .hh-tool { padding: 9px; }
+}
+button.bg-primary:enabled:hover { background-color: #184b9a; }
+.hh-login :is(input,textarea):focus-visible { box-shadow: 0 0 0 3px #2563eb24; border-color: #2563eb !important; }
+.hh-login label { font-size: 14px; }
+.hh-login .alpine-view { width: 100%; height: auto; }
+.hh-login-art { background: linear-gradient(#f6faff, #d2e7ff 68%); }
+.hh-login-art .alpine-view { width: 100%; height: 37%; mask-image: linear-gradient(transparent, black 12%); }

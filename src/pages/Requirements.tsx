@@ -17,9 +17,12 @@ import {
   reqmtStatusOf,
   softwareStyle,
   softwareOf,
+  regionLabel,
+  regionOf,
   priStyle,
   type ReqStatus,
   type Software,
+  type Region,
   type Priority,
 } from '../tokens';
 import {
@@ -29,6 +32,8 @@ import {
   updateRequirement,
   deleteRequirement,
   ApiError,
+  requirementPreview,
+  requirementTitle,
   type Requirement,
   type RequirementInput,
 } from '../api';
@@ -53,12 +58,13 @@ interface Props {
 
 const STATUS_ORDER: ReqStatus[] = ['pending', 'in-progress', 'done', 'on-hold', 'rejected'];
 const SOFTWARE_ORDER: Software[] = ['human', 'vet', 'hcr', 'viewer'];
+const REGION_ORDER = Object.keys(regionLabel) as Region[];
 const PRIORITY_ORDER: Priority[] = ['high', 'medium', 'low'];
 
 type SoftwareFilter = 'all' | Software | 'unset';
+type RegionFilter = 'all' | Region | 'unset';
 
 const formatDate = (iso: string) => (iso ? iso.slice(0, 10) : '');
-const firstLine = (s: string) => (s || '（無內容）').split('\n')[0];
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 // ── Card ─────────────────────────────────────────────────────────────
@@ -69,6 +75,16 @@ function SoftwareBadge({ value, size }: { value: string; size?: 'sm' | 'md' }) {
   return (
     <Badge color={sw.color} bg={sw.bg} border={sw.border} size={size}>
       {sw.label}
+    </Badge>
+  );
+}
+
+function RegionBadge({ value, size }: { value?: string; size?: 'sm' | 'md' }) {
+  const label = regionOf(value);
+  if (!label) return null;
+  return (
+    <Badge color={T.textSec} bg={T.bg} border={T.border} size={size}>
+      {label}
     </Badge>
   );
 }
@@ -105,9 +121,10 @@ function RequirementCard({
       <div className="flex items-center gap-2.5 mb-1.5 flex-wrap">
         <span className="font-mono text-[11px] text-text-muted">{req.id.slice(0, 8)}</span>
         <span className="flex-1 text-sm font-semibold text-text min-w-[120px] truncate">
-          {firstLine(req.content)}
+          {requirementTitle(req)}
         </span>
         <SoftwareBadge value={req.software} size="sm" />
+        <RegionBadge value={req.region} size="sm" />
         <Badge color={pr.color} bg={pr.bg} border={pr.border} size="sm">
           {pr.label}
         </Badge>
@@ -127,6 +144,11 @@ function RequirementCard({
           </button>
         )}
       </div>
+      {requirementPreview(req) && (
+        <div className="text-xs text-text-sec leading-[1.6] mb-1.5 line-clamp-2 break-words">
+          {requirementPreview(req)}
+        </div>
+      )}
       <div className="text-xs text-text-muted flex gap-x-4 gap-y-1 flex-wrap">
         {req.requester && <span>來源：{req.requester}</span>}
         {req.desired_date && <span>希望完成：{req.desired_date}</span>}
@@ -202,6 +224,7 @@ function RequirementDetail({
         <div className="flex flex-wrap items-center gap-2.5 mb-3">
           <span className="font-mono text-[11px] text-text-muted">{req.id}</span>
           <SoftwareBadge value={req.software} />
+          <RegionBadge value={req.region} />
           <Badge color={pr.color} bg={pr.bg} border={pr.border}>
             急迫性：{pr.label}
           </Badge>
@@ -233,6 +256,11 @@ function RequirementDetail({
           )}
         </div>
 
+        {req.title && (
+          <h2 className={`${dense ? 'text-base' : 'text-lg'} font-bold text-text mb-3 break-words`}>
+            {req.title}
+          </h2>
+        )}
         <div
           className={`${dense ? 'text-sm' : 'text-base'} text-text leading-[1.7] p-4 bg-bg rounded-[8px] whitespace-pre-wrap mb-4`}
           style={{ border: `1px solid ${T.border}` }}
@@ -263,6 +291,7 @@ function RequirementDetail({
           </DetailRow>
           <DetailRow label="急迫性">{pr.label}</DetailRow>
           <DetailRow label="軟體">{sw?.label}</DetailRow>
+          <DetailRow label="區域">{regionOf(req.region)}</DetailRow>
           <DetailRow label="進度">{st.label}</DetailRow>
           <DetailRow label="負責人">{req.assignee}</DetailRow>
           <DetailRow label="版本">{req.target_version}</DetailRow>
@@ -299,12 +328,13 @@ function Labeled({ label, children }: { label: string; children: ReactNode }) {
 }
 
 /** 提出者可填的欄位；其餘（進度、預計完成日…）由 manager 以上評估後填寫 */
-const SUBMITTER_FIELDS = ['content', 'requester', 'desired_date', 'priority', 'software'] as const;
+const SUBMITTER_FIELDS = ['title', 'content', 'requester', 'desired_date', 'priority', 'software', 'region'] as const;
 
 /** 畫面上可編輯的欄位（舊欄位如類型、備註不再顯示，也不會被送出覆寫） */
 type FormState = Required<
   Pick<
     RequirementInput,
+    | 'title'
     | 'content'
     | 'requester'
     | 'desired_date'
@@ -312,6 +342,7 @@ type FormState = Required<
     | 'priority'
     | 'target_version'
     | 'software'
+    | 'region'
     | 'status'
     | 'assignee'
     | 'dev_id'
@@ -321,6 +352,7 @@ type FormState = Required<
 
 function initialForm(r?: Requirement): FormState {
   return {
+    title: r?.title ?? '',
     content: r?.content ?? '',
     requester: r?.requester ?? '',
     desired_date: r?.desired_date ?? '',
@@ -328,6 +360,7 @@ function initialForm(r?: Requirement): FormState {
     priority: r?.priority ?? 'medium',
     target_version: r?.target_version ?? '',
     software: r?.software ?? '',
+    region: r?.region ?? '',
     status: r?.status ?? 'pending',
     assignee: r?.assignee ?? '',
     dev_id: r?.dev_id ?? '',
@@ -364,7 +397,14 @@ function RequirementFormModal({
   const badSubmitted = mode === 'edit' && !!orig.submitted_date && !ISO_DATE.test(orig.submitted_date);
   const legacyStatus = !(STATUS_ORDER as string[]).includes(orig.status);
 
+  const titleRequired = mode === 'create' || !!orig.title;
+
   const submit = async () => {
+    // 舊需求可能沒有標題，編輯其他欄位時不強制補填；已有的標題不可清空。
+    if (titleRequired && !form.title.trim()) {
+      setError('「標題」為必填。');
+      return;
+    }
     if (!form.content.trim()) {
       setError('「需求內容」為必填。');
       return;
@@ -425,14 +465,24 @@ function RequirementFormModal({
         </div>
 
         <div className="px-5 py-4 flex flex-col gap-3.5">
+          <Labeled label={titleRequired ? '標題 *' : '標題'}>
+            <input
+              className={INPUT_CLS}
+              style={inputStyle}
+              value={form.title}
+              maxLength={200}
+              onChange={(e) => set('title', e.target.value)}
+              placeholder={titleRequired ? '用一句話說明需求' : '尚未填寫，目前以內容第一行代替'}
+              autoFocus={!focusDue}
+            />
+          </Labeled>
           <Labeled label="需求內容 *">
             <textarea
               className={INPUT_CLS}
               style={{ ...inputStyle, minHeight: 96, resize: 'vertical' }}
               value={form.content}
               onChange={(e) => set('content', e.target.value)}
-              placeholder="描述需求內容…（第一行會當作標題）"
-              autoFocus={!focusDue}
+              placeholder="描述需求內容…"
             />
           </Labeled>
 
@@ -481,6 +531,21 @@ function RequirementFormModal({
                 {SOFTWARE_ORDER.map((s) => (
                   <option key={s} value={s}>
                     {softwareStyle[s].label}
+                  </option>
+                ))}
+              </select>
+            </Labeled>
+            <Labeled label="區域">
+              <select
+                className={INPUT_CLS}
+                style={inputStyle}
+                value={form.region}
+                onChange={(e) => set('region', e.target.value as Region | '')}
+              >
+                <option value="">（未指定）</option>
+                {REGION_ORDER.map((r) => (
+                  <option key={r} value={r}>
+                    {regionLabel[r]}
                   </option>
                 ))}
               </select>
@@ -613,13 +678,16 @@ type ModalState = { mode: 'create' | 'edit'; req?: Requirement; focusDue?: boole
 
 function matchReq(r: Requirement, q: string) {
   const s = q.toLowerCase();
-  return [r.content, r.id, r.requester, r.assignee, r.dev_id, r.target_version].some(
+  return [r.title, r.content, r.id, r.requester, r.assignee, r.dev_id, r.target_version, regionOf(r.region)].some(
     (v) => !!v && v.toLowerCase().includes(s)
   );
 }
 
 const matchSoftware = (r: Requirement, f: SoftwareFilter) =>
   f === 'all' ? true : f === 'unset' ? !softwareOf(r.software) : r.software === f;
+
+const matchRegion = (r: Requirement, f: RegionFilter) =>
+  f === 'all' ? true : f === 'unset' ? !regionOf(r.region) : r.region === f;
 
 // ── Sorting ──────────────────────────────────────────────────────────
 
@@ -769,7 +837,7 @@ function RequirementTable({ rows, onSelect, onSchedule }: {
     <div className="overflow-x-auto bg-white border border-border rounded-xl">
       <table className="text-xs w-full whitespace-nowrap text-left" aria-label="需求列表">
         <thead className="bg-slate-100 text-text-sec">
-          <tr>{['需求摘要', '產品', '急迫性', '負責人', '希望完成日', '預計完成日', '進度',
+          <tr>{['需求摘要', '產品', '區域', '急迫性', '負責人', '希望完成日', '預計完成日', '進度',
             ...(onSchedule ? ['操作'] : [])].map(label =>
             <th className="py-3 px-2" key={label}>{label}</th>)}</tr>
         </thead>
@@ -781,10 +849,11 @@ function RequirementTable({ rows, onSelect, onSchedule }: {
               className="border-t border-border cursor-pointer hover:bg-blue-50 [&>td]:p-2">
               <td className="min-w-[180px] max-w-[340px]">
                 <button className="block w-full text-left text-[13px] font-semibold text-text truncate hover:underline"
-                  title={req.content}>{firstLine(req.content)}</button>
+                  title={req.content}>{requirementTitle(req)}</button>
                 {req.dev_id && <span className="text-text-muted">{req.dev_id}</span>}
               </td>
               <td>{softwareOf(req.software)?.label || '未指定'}</td>
+              <td>{regionOf(req.region) || '未指定'}</td>
               <td style={{color: priority.color}} className="font-bold">{priority.label}</td>
               <td className="truncate max-w-[120px]" title={req.assignee}>{req.assignee || '未指派'}</td>
               <td>{req.desired_date || '—'}</td>
@@ -872,6 +941,7 @@ function RequirementsDesktop({ onNav, onLogout, isAdmin, isManager, onAdminClick
   const [statusF, setStatusF] = useViewState<'all' | ReqStatus>('status', 'all');
   const [priorityF, setPriorityF] = useViewState<'all' | Priority>('priority', 'all');
   const [softwareF, setSoftwareF] = useViewState<SoftwareFilter>('software', 'all');
+  const [regionF, setRegionF] = useViewState<RegionFilter>('region', 'all');
   const [overdueOnly, setOverdueOnly] = useViewState('overdue', false);
   const [query, setQuery] = useViewState('query', '');
   const [sortKey, setSortKey] = useViewState<SortKey>('sort', 'updated');
@@ -892,6 +962,7 @@ function RequirementsDesktop({ onNav, onLogout, isAdmin, isManager, onAdminClick
     const today = todayStr();
     return reqs.filter((r) => isOverdue(r, today)).length;
   }, [reqs]);
+  const noRegionCount = useMemo(() => reqs.filter((r) => !regionOf(r.region)).length, [reqs]);
   const unsetCount = useMemo(() => reqs.filter((r) => !softwareOf(r.software)).length, [reqs]);
 
   const stats = useMemo(
@@ -909,7 +980,7 @@ function RequirementsDesktop({ onNav, onLogout, isAdmin, isManager, onAdminClick
     [reqs, overdueCount]
   );
 
-  // 軟體／急迫性／搜尋對三個檢視都生效；進度與「只看逾期」只用在「全部需求」
+  // 軟體／區域／急迫性／搜尋對三個檢視都生效；進度與「只看逾期」只用在「全部需求」
   const base = useMemo(() => {
     let list = reqs;
     if (owner === 'mine') list = list.filter(r => r.created_by === auth.getUsername());
@@ -917,10 +988,11 @@ function RequirementsDesktop({ onNav, onLogout, isAdmin, isManager, onAdminClick
     if (owner === 'assigned') list = list.filter(r => r.assignee === auth.getUsername());
     if (priorityF !== 'all') list = list.filter((r) => r.priority === priorityF);
     if (softwareF !== 'all') list = list.filter((r) => matchSoftware(r, softwareF));
+    if (regionF !== 'all') list = list.filter((r) => matchRegion(r, regionF));
     const q = query.trim();
     if (q) list = list.filter((r) => matchReq(r, q));
     return list;
-  }, [reqs, priorityF, softwareF, query, owner]);
+  }, [reqs, priorityF, softwareF, regionF, query, owner]);
 
   const scheduled = useMemo(
     () => base.filter((r) => isScheduled(r) && (showDone || r.status !== 'done')),
@@ -947,14 +1019,14 @@ function RequirementsDesktop({ onNav, onLogout, isAdmin, isManager, onAdminClick
   };
 
   const handleDelete = async (req: Requirement) => {
-    if (!window.confirm(`確定刪除此需求？\n\n${firstLine(req.content)}`)) return;
+    if (!window.confirm(`確定刪除此需求？\n\n${requirementTitle(req)}`)) return;
     await deleteRequirement(req.id);
     setSelected(null);
     reload();
   };
 
   const count = (n: number) => <span className="text-[11px] text-text-muted">{n}</span>;
-  const filtering = owner !== 'all' || !!query.trim() || priorityF !== 'all' || softwareF !== 'all';
+  const filtering = owner !== 'all' || !!query.trim() || priorityF !== 'all' || softwareF !== 'all' || regionF !== 'all';
 
   return (
     <div className="w-full h-full flex flex-col bg-bg">
@@ -1034,6 +1106,30 @@ function RequirementsDesktop({ onNav, onLogout, isAdmin, isManager, onAdminClick
               {priStyle[p].label}
             </SidebarItem>
           ))}
+          <div className="h-px my-3" style={{ background: T.border }} />
+          <SidebarLabel>區域</SidebarLabel>
+          <SidebarItem active={regionF === 'all'} onClick={() => setRegionF('all')}>
+            全部
+          </SidebarItem>
+          {REGION_ORDER.map((r) => (
+            <SidebarItem
+              key={r}
+              active={regionF === r}
+              onClick={() => setRegionF(r)}
+              trailing={count(reqs.filter((x) => x.region === r).length)}
+            >
+              {regionLabel[r]}
+            </SidebarItem>
+          ))}
+          {noRegionCount > 0 && (
+            <SidebarItem
+              active={regionF === 'unset'}
+              onClick={() => setRegionF('unset')}
+              trailing={count(noRegionCount)}
+            >
+              未指定
+            </SidebarItem>
+          )}
           {view === 'all' && (
             <>
               <div className="h-px my-3" style={{ background: T.border }} />
@@ -1194,6 +1290,7 @@ function RequirementsMobile({ onNav, onLogout, isAdmin, isManager, onAdminClick 
   const [showDone, setShowDone] = useViewState('showDone', false);
   const [statusF, setStatusF] = useViewState<'all' | ReqStatus | 'overdue'>('mobileStatus', 'all');
   const [softwareF, setSoftwareF] = useViewState<SoftwareFilter>('software', 'all');
+  const [regionF, setRegionF] = useViewState<RegionFilter>('region', 'all');
   const [sortKey, setSortKey] = useViewState<SortKey>('sort', 'updated');
   const [sortDir, setSortDir] = useViewState<SortDir>('direction', 'desc');
   const [priorityF, setPriorityF] = useViewState<'all' | Priority>('priority', 'all');
@@ -1209,8 +1306,8 @@ function RequirementsMobile({ onNav, onLogout, isAdmin, isManager, onAdminClick 
   const missingDetail = <MissingDetail name="需求" back={back} />;
 
   const base = useMemo(
-    () => reqs.filter(r => matchSoftware(r, softwareF) && (priorityF === 'all' || priorityF === r.priority)),
-    [reqs, softwareF, priorityF]
+    () => reqs.filter(r => matchSoftware(r, softwareF) && matchRegion(r, regionF) && (priorityF === 'all' || priorityF === r.priority)),
+    [reqs, softwareF, regionF, priorityF]
   );
   const scheduled = useMemo(
     () => base.filter((r) => isScheduled(r) && (showDone || r.status !== 'done')),
@@ -1247,7 +1344,7 @@ function RequirementsMobile({ onNav, onLogout, isAdmin, isManager, onAdminClick 
   };
 
   const handleDelete = async (req: Requirement) => {
-    if (!window.confirm(`確定刪除此需求？\n\n${firstLine(req.content)}`)) return;
+    if (!window.confirm(`確定刪除此需求？\n\n${requirementTitle(req)}`)) return;
     await deleteRequirement(req.id);
     setSelected(null);
     reload();
@@ -1299,7 +1396,7 @@ function RequirementsMobile({ onNav, onLogout, isAdmin, isManager, onAdminClick 
             </button>
           </div>
           <main className="flex-1 overflow-y-auto px-3.5 pt-3 pb-20">
-            {/* 篩選列：軟體對三個檢視都生效；進度與排序只用在「全部需求」 */}
+            {/* 篩選列：軟體、區域、急迫性對三個檢視都生效；進度與排序只用在「全部需求」 */}
             <div className="flex items-center gap-1.5 mb-3 flex-wrap">
               <select
                 value={softwareF}
@@ -1315,6 +1412,13 @@ function RequirementsMobile({ onNav, onLogout, isAdmin, isManager, onAdminClick 
                   </option>
                 ))}
                 <option value="unset">軟體：未指定</option>
+              </select>
+              <select value={regionF} aria-label="區域" className={MOBILE_SELECT_CLS}
+                style={{ border: `1px solid ${T.border}` }}
+                onChange={e => setRegionF(e.target.value as RegionFilter)}>
+                <option value="all">區域：全部</option>
+                {REGION_ORDER.map(r => <option key={r} value={r}>區域：{regionLabel[r]}</option>)}
+                <option value="unset">區域：未指定</option>
               </select>
               <select value={priorityF} aria-label="急迫性" className={MOBILE_SELECT_CLS}
                 onChange={e => setPriorityF(e.target.value as typeof priorityF)}>
@@ -1353,14 +1457,14 @@ function RequirementsMobile({ onNav, onLogout, isAdmin, isManager, onAdminClick 
             {error && <ErrorState message={error} onRetry={reload} />}
             {!loading && !error && view === 'schedule' && (
               <RequirementSchedule reqs={scheduled} onSelect={setSelected} dense
-                emptyHint={softwareF !== 'all' || priorityF !== 'all' ? '此篩選條件下沒有已排程的需求。' : undefined} />
+                emptyHint={softwareF !== 'all' || regionF !== 'all' || priorityF !== 'all' ? '此篩選條件下沒有已排程的需求。' : undefined} />
             )}
             {!loading &&
               !error &&
               view === 'unscheduled' &&
               (unscheduled.length === 0 ? (
                 <EmptyState title="沒有未排程的需求"
-                  hint={softwareF !== 'all' || priorityF !== 'all' ? '此篩選條件下沒有資料。' : '處理中的需求都已排入行程表。'} />
+                  hint={softwareF !== 'all' || regionF !== 'all' || priorityF !== 'all' ? '此篩選條件下沒有資料。' : '處理中的需求都已排入行程表。'} />
               ) : (
                 <>
                   <div className="text-[11px] text-text-muted mb-2.5">{UNSCHEDULED_NOTE}</div>

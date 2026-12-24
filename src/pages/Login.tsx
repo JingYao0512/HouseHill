@@ -1,3 +1,5 @@
+import { AlpineView } from '../components/AlpineView';
+import { Brand, SymbolIcon } from '../components/Brand';
 import { useState } from 'react';
 import { T } from '../tokens';
 import { useIsMobile } from '../hooks/useMediaQuery';
@@ -21,66 +23,6 @@ function LoginNotice({ text, mb }: { text: string; mb: string }) {
     </div>
   );
 }
-
-const ContourBg = ({
-  count = 7,
-  baseRx = 80,
-  gapRx = 60,
-  baseRy = 40,
-  gapRy = 32,
-  color = '#0f172a',
-  opacity = 0.035,
-  w = 600,
-  h = 400,
-  cx = 300,
-  cy = 340,
-}: {
-  count?: number;
-  baseRx?: number;
-  gapRx?: number;
-  baseRy?: number;
-  gapRy?: number;
-  color?: string;
-  opacity?: number;
-  w?: number;
-  h?: number;
-  cx?: number;
-  cy?: number;
-}) => (
-  <svg
-    className="absolute inset-0 w-full h-full pointer-events-none"
-    style={{ opacity }}
-    viewBox={`0 0 ${w} ${h}`}
-    preserveAspectRatio="xMidYMid slice"
-  >
-    {Array.from({ length: count }, (_, i) => (
-      <ellipse
-        key={i}
-        cx={cx}
-        cy={cy}
-        rx={baseRx + i * gapRx}
-        ry={baseRy + i * gapRy}
-        fill="none"
-        stroke={color}
-        strokeWidth="1"
-      />
-    ))}
-  </svg>
-);
-
-const MountainSilhouette = () => (
-  <svg
-    className="absolute bottom-0 left-0 right-0 w-full pointer-events-none"
-    style={{ height: 160, opacity: 0.06 }}
-    viewBox="0 0 800 160"
-    preserveAspectRatio="none"
-  >
-    <path
-      d="M0,160 L0,90 L100,40 L200,70 L300,10 L400,55 L500,25 L600,70 L700,40 L800,60 L800,160Z"
-      fill="#0f172a"
-    />
-  </svg>
-);
 
 function useLoginForm(onLogin: (role: Role) => void) {
   const [username, setUsername] = useState('');
@@ -162,87 +104,26 @@ function LoginDesktop({ onLogin, notice }: Props) {
   const reg = useRegisterForm(() => setStep(2));
 
   return (
-    <div
-      className="w-full h-full flex items-center justify-center relative overflow-hidden font-sans"
-      style={{ background: '#f1f5f9' }}
-    >
-      <ContourBg />
-      <MountainSilhouette />
-      <div
-        className="absolute top-0 left-0 right-0 h-[3px]"
-        style={{ background: 'linear-gradient(90deg,#0f172a,#3b82f6,#0f172a)' }}
-      />
-
-      <div
-        className="relative z-10 flex w-full max-w-[900px] rounded-[20px] overflow-hidden border border-border"
-        style={{ boxShadow: '0 24px 64px -12px rgba(0,0,0,0.18)' }}
-      >
-        <div
-          className="w-[340px] px-9 py-12 flex flex-col relative overflow-hidden flex-shrink-0"
-          style={{ background: 'linear-gradient(160deg,#0f172a 0%,#1e3a5f 60%,#1e40af 100%)' }}
-        >
-          <ContourBg
-            color="white"
-            opacity={0.06}
-            count={5}
-            baseRx={60}
-            gapRx={50}
-            baseRy={30}
-            gapRy={28}
-            w={340}
-            h={480}
-            cx={170}
-            cy={420}
-          />
-          <svg
-            className="absolute bottom-0 left-0 right-0 w-full"
-            style={{ height: 200, opacity: 0.12 }}
-            viewBox="0 0 340 200"
-            preserveAspectRatio="none"
-          >
-            <path
-              d="M0,200 L0,100 L60,50 L120,80 L180,20 L240,60 L300,35 L340,55 L340,200Z"
-              fill="white"
-            />
-          </svg>
-          <div className="relative z-10">
-            <div className="text-4xl mb-4">🏔️</div>
-            <div className="text-white text-[26px] font-extrabold tracking-[-0.5px] leading-tight mb-2">
-              House Hill
-            </div>
-            <div className="text-white/55 text-[13px] leading-[1.7] mb-8">
-              HouseHill — XRESTA Support Center
-              <br />
-              Configuration Guide & Issue Tracking
-            </div>
-            <div className="flex flex-col gap-3.5">
-              {[
-                { icon: '⚙️', text: 'Comprehensive Setup Guide & Quick Start' },
-                { icon: '🔧', text: 'Troubleshooting Knowledge Base' },
-                { icon: '📋', text: 'Issue Reporting & Status Tracking' },
-                { icon: '📦', text: 'Version History' },
-              ].map((feat) => (
-                <div key={feat.text} className="flex items-center gap-2.5">
-                  <div
-                    className="w-8 h-8 rounded-lg flex-shrink-0 flex items-center justify-center text-[15px]"
-                    style={{
-                      background: 'rgba(255,255,255,0.1)',
-                      border: '1px solid rgba(255,255,255,0.15)',
-                    }}
-                  >
-                    {feat.icon}
-                  </div>
-                  <span className="text-[13px] text-white/75 leading-snug">{feat.text}</span>
-                </div>
-              ))}
-            </div>
+    <div className="hh-login w-full h-full overflow-y-auto bg-bg font-sans grid place-items-center p-6">
+      <div className="flex w-full max-w-[948px] rounded-[20px] overflow-hidden border border-border shadow-md">
+        <div className="hh-login-art w-[41%] p-9 pt-12 relative shrink-0">
+          <Brand className="text-[26px] mb-8" />
+          <h1 className="font-bold text-[21px] mb-6 tracking-tight">XRESTA 軟體支援中心</h1>
+          <div className="grid gap-4 text-sm text-text-sec font-medium relative z-10">
+            {[
+              ['config', '查詢設定與參數'],
+              ['troubleshooting', '查找故障排除方法'],
+              ['issues', '回報異常與追蹤進度'],
+              ['release-notes', '查看版本更新紀錄'],
+            ].map(([name, label]) => (
+              <div key={name} className="flex items-center gap-3"><SymbolIcon name={name} />{label}</div>
+            ))}
           </div>
-          <div className="relative z-10 mt-auto pt-8">
-            <div className="text-[11px] text-white/30 font-mono">HouseHill v0.0.2 (Beta)</div>
-          </div>
+          <AlpineView />
+          <p className="absolute bottom-4 left-5 text-xs text-white bg-primary/80 rounded-md px-2 py-1">v0.0.2 (Beta)</p>
         </div>
 
-        <div className="flex-1 bg-white p-12">
+        <div className="flex-1 bg-white p-8 lg:p-12 min-w-0">
           <div
             className="flex rounded-[10px] p-[3px] mb-8 w-fit"
             style={{ background: '#f1f5f9' }}
@@ -319,11 +200,11 @@ function LoginDesktop({ onLogin, notice }: Props) {
               <button
                 type="submit"
                 disabled={f.submitting}
-                className="w-full py-3.5 mt-2 bg-primary text-white border-0 rounded-[10px] text-sm font-bold tracking-[0.3px]"
+                className="w-full py-3.5 mt-2 bg-accent hover:bg-accent-strong transition-colors text-white border-0 rounded-[10px] text-sm font-bold tracking-[0.3px]"
                 style={{
                   cursor: f.submitting ? 'progress' : 'pointer',
                   opacity: f.submitting ? 0.7 : 1,
-                  boxShadow: '0 4px 14px rgba(15,23,42,0.35)',
+                  boxShadow: T.shadowBtn,
                 }}
               >
                 {f.submitting ? '登入中…' : '登入'}
@@ -352,7 +233,7 @@ function LoginDesktop({ onLogin, notice }: Props) {
                 className="rounded-[8px] px-3.5 py-2.5 mb-5 text-xs flex gap-2 items-start"
                 style={{ background: '#f0f9ff', border: '1px solid #bae6fd', color: '#0369a1' }}
               >
-                <span className="flex-shrink-0">ℹ️</span>
+                <span className="flex-shrink-0">ⓘ</span>
                 <span>
                   帳號僅限醫療院所內部人員使用。若要查詢進度，請聯絡管理員。
                 </span>
@@ -407,7 +288,7 @@ function LoginDesktop({ onLogin, notice }: Props) {
                 <button
                   onClick={reg.submit}
                   disabled={reg.submitting}
-                  className="flex-1 py-3 bg-primary text-white border-0 rounded-[10px] text-sm font-bold cursor-pointer disabled:opacity-60"
+                  className="flex-1 py-3 bg-accent hover:bg-accent-strong transition-colors text-white border-0 rounded-[10px] text-sm font-bold cursor-pointer disabled:opacity-60"
                 >
                   {reg.submitting ? '送出中…' : '送出申請'}
                 </button>
@@ -430,7 +311,7 @@ function LoginDesktop({ onLogin, notice }: Props) {
                   setTab('login');
                   setStep(1);
                 }}
-                className="px-8 py-2.5 bg-primary text-white border-0 rounded-[10px] text-sm font-bold cursor-pointer"
+                className="px-8 py-2.5 bg-accent hover:bg-accent-strong transition-colors text-white border-0 rounded-[10px] text-sm font-bold cursor-pointer"
               >
                 返回登入
               </button>
@@ -449,44 +330,16 @@ function LoginMobile({ onLogin, notice }: Props) {
   const reg = useRegisterForm(() => setStep(2));
 
   return (
-    <div
-      className="w-full h-full flex flex-col font-sans relative overflow-hidden"
-      style={{ background: '#f1f5f9' }}
-    >
-      <div
-        className="absolute top-0 left-0 right-0 h-[3px]"
-        style={{ background: 'linear-gradient(90deg,#0f172a,#3b82f6,#0f172a)' }}
-      />
-      <svg
-        className="absolute bottom-0 left-0 right-0 w-full pointer-events-none"
-        style={{ height: 120, opacity: 0.05 }}
-        viewBox="0 0 375 120"
-        preserveAspectRatio="none"
-      >
-        <path
-          d="M0,120 L0,60 L50,25 L110,50 L180,10 L240,40 L300,20 L375,35 L375,120Z"
-          fill="#0f172a"
-        />
-      </svg>
-      <div className="flex-1 overflow-y-auto px-5 pt-7 pb-8 relative z-10">
+    <div className="hh-login h-full relative overflow-hidden bg-[#eaf3ff] font-sans">
+      <AlpineView />
+      <div className="h-full overflow-y-auto px-5 pt-10 pb-8 relative z-10">
         <div className="text-center mb-7">
-          <div
-            className="w-[52px] h-[52px] rounded-[14px] mx-auto mb-3 flex items-center justify-center text-[26px]"
-            style={{
-              background: 'linear-gradient(135deg,#0f172a,#1e3a5f)',
-              boxShadow: '0 8px 20px rgba(15,23,42,0.3)',
-            }}
-          >
-            🏔️
-          </div>
-          <div className="text-xl font-extrabold text-text tracking-[-0.4px]">HouseHill</div>
-          <div className="text-[11px] text-text-muted mt-0.5">
-            House Hill · XRESTA Support Center
-          </div>
+          <Brand className="justify-center text-2xl mb-2" />
+          <div className="text-sm text-text-sec">XRESTA 軟體支援中心</div>
         </div>
         <div
           className="bg-white rounded-2xl border border-border overflow-hidden"
-          style={{ boxShadow: '0 4px 12px rgba(0,0,0,0.08)' }}
+          style={{ boxShadow: T.shadowMd }}
         >
           <div className="flex border-b border-border bg-bg">
             {(['login', 'register'] as const).map((id) => {
@@ -554,11 +407,11 @@ function LoginMobile({ onLogin, notice }: Props) {
                 <button
                   type="submit"
                   disabled={f.submitting}
-                  className="w-full py-3.5 mt-1.5 bg-primary text-white border-0 rounded-[10px] text-[15px] font-bold"
+                  className="w-full py-3.5 mt-1.5 bg-accent hover:bg-accent-strong transition-colors text-white border-0 rounded-[10px] text-[15px] font-bold"
                   style={{
                     cursor: f.submitting ? 'progress' : 'pointer',
                     opacity: f.submitting ? 0.7 : 1,
-                    boxShadow: '0 4px 14px rgba(15,23,42,0.3)',
+                    boxShadow: T.shadowBtn,
                   }}
                 >
                   {f.submitting ? '登入中…' : '登入'}
@@ -618,7 +471,7 @@ function LoginMobile({ onLogin, notice }: Props) {
                 <button
                   onClick={reg.submit}
                   disabled={reg.submitting}
-                  className="w-full py-3.5 bg-primary text-white border-0 rounded-[10px] text-[15px] font-bold cursor-pointer disabled:opacity-60"
+                  className="w-full py-3.5 bg-accent hover:bg-accent-strong transition-colors text-white border-0 rounded-[10px] text-[15px] font-bold cursor-pointer disabled:opacity-60"
                 >
                   {reg.submitting ? '送出中…' : '送出申請'}
                 </button>
@@ -640,7 +493,7 @@ function LoginMobile({ onLogin, notice }: Props) {
                     setTab('login');
                     setStep(1);
                   }}
-                  className="w-full py-3 bg-primary text-white border-0 rounded-[10px] text-sm font-bold cursor-pointer"
+                  className="w-full py-3 bg-accent hover:bg-accent-strong transition-colors text-white border-0 rounded-[10px] text-sm font-bold cursor-pointer"
                 >
                   返回登入
                 </button>
@@ -648,7 +501,7 @@ function LoginMobile({ onLogin, notice }: Props) {
             )}
           </div>
         </div>
-        <p className="text-center mt-4 text-[11px] text-text-muted">HouseHill v0.0.2 (Beta)</p>
+        <p className="text-center mt-4 text-xs text-primary">HouseHill v0.0.2 (Beta)</p>
       </div>
     </div>
   );

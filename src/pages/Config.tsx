@@ -1,3 +1,7 @@
+import { AlpineView } from '../components/AlpineView';
+import { SymbolIcon } from '../components/Brand';
+import { ChevronRight } from '../components/icons';
+import './Config.css';
 import { navigate, useDetail } from '../hooks/useHashRoute';
 import { useViewState } from '../hooks/useViewState';
 import { flatten, resolveParam, type Param } from '../parameters';
@@ -91,25 +95,17 @@ function CfgSearch({
   mobile?: boolean;
 }) {
   return (
-    <div
-      className="flex items-center gap-2.5 bg-white"
-      style={{
-        border: `1.5px solid ${T.border}`,
-        borderRadius: 12,
-        padding: mobile ? '0 12px' : '0 16px',
-        height: mobile ? 44 : 48,
-        boxShadow: T.shadow,
-      }}
-    >
-      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke={T.textMuted} strokeWidth="2">
+    <div className="cfg-search">
+      <svg width="20" height="18" viewBox="0 0 24 24" fill="none" stroke={T.textMuted} strokeWidth="2">
         <circle cx="11" cy="11" r="8" />
         <path d="m21 21-4.3-4.3" />
       </svg>
       <input
+        aria-label="搜尋設定"
         value={value}
         onChange={(e) => onChange(e.target.value)}
         placeholder={
-          mobile ? '搜尋設定，例如：DICOM、Port' : '搜尋設定，例如：DICOM、Port、語系、SavingFolder'
+          mobile ? '搜尋設定，例如 DICOM、Port' : '搜尋設定名稱或說明，例如 DICOM、Port、語系'
         }
         className="flex-1 min-w-0 border-0 outline-none bg-transparent text-[15px] text-text font-sans"
       />
@@ -143,36 +139,15 @@ function CfgChips({
   mobile?: boolean;
 }) {
   return (
-    <div
-      className={`flex gap-1.5 ${
-        mobile ? 'flex-nowrap overflow-x-auto pb-0.5 no-scrollbar' : 'flex-wrap'
-      }`}
-    >
-      {['全部', ...cats].map((c) => {
-        const on = value === c;
-        return (
-          <button
-            key={c}
-            onClick={() => onChange(c)}
-            className="flex items-center gap-1.5 text-xs font-semibold cursor-pointer whitespace-nowrap transition-all duration-150"
-            style={{
-              padding: '6px 12px',
-              borderRadius: 20,
-              border: `1px solid ${on ? T.primary : T.border}`,
-              background: on ? T.primary : T.surface,
-              color: on ? 'white' : T.textSec,
-            }}
-          >
-            {c}
-            <span
-              className="text-[11px] font-medium"
-              style={{ color: on ? 'rgba(255,255,255,0.65)' : T.textMuted }}
-            >
-              {counts[c] ?? 0}
-            </span>
-          </button>
-        );
-      })}
+    <div className="cfg-filters">
+      {!mobile && <h2>設定分類</h2>}
+      {['全部', ...cats].map(c => (
+        <button key={c} aria-pressed={value === c} onClick={() => onChange(c)}>
+          {!mobile && <SymbolIcon name={c === '全部' ? 'all' : c} />}
+          <span className="min-w-0 truncate">{c}</span>
+          <span className="cfg-count">{counts[c] ?? 0}</span>
+        </button>
+      ))}
     </div>
   );
 }
@@ -219,13 +194,12 @@ function CfgRow({
   const stackDefault = mobile || defaultText.length > LONG_DEFAULT;
   const defaultBadge = (
     <span
-      className="inline-block max-w-full text-left font-medium text-text bg-white"
+      className="inline-block max-w-full text-left font-medium text-text bg-[#f0f4fa]"
       style={{
         fontFamily: MONO,
         fontSize: mobile ? 12 : 13,
         lineHeight: 1.6,
-        border: `1px solid ${T.border}`,
-        padding: mobile ? '2px 8px' : '3px 10px',
+        padding: mobile ? '2px 8px' : '4px 10px',
         borderRadius: 6,
         ...WRAP,
       }}
@@ -238,26 +212,25 @@ function CfgRow({
     <div id={p.uid} style={{ borderBottom: last ? 'none' : `1px solid ${T.borderLight}` }}>
       <button
         aria-expanded={open} onClick={onToggle}
-        className="w-full flex items-center border-0 cursor-pointer text-left font-sans transition-colors duration-150"
+        className="cfg-row w-full flex items-center border-0 cursor-pointer text-left font-sans transition-colors duration-150"
         style={{
           gap: mobile ? 10 : 16,
-          padding: mobile ? '12px 14px' : '14px 18px',
-          background: open ? T.bg : 'transparent',
+          padding: mobile ? '14px 16px' : '16px 24px',
         }}
       >
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-2 mb-[3px] flex-wrap">
             {/* 保留 Excel 儲存格內的換行 */}
-            <span className="text-sm font-semibold text-text whitespace-pre-line min-w-0" style={WRAP}>
+            <span className="text-[15px] leading-6 font-semibold text-text whitespace-pre-line min-w-0" style={WRAP}>
               {show(p.description)}
             </span>
             {uiSettable && (
               <span
-                className="text-[10px] font-bold whitespace-nowrap"
+                className="text-xs font-semibold whitespace-nowrap"
                 style={{
                   color: T.green,
                   background: T.greenBg,
-                  border: `1px solid ${T.greenBorder}`,
+
                   padding: '1px 6px',
                   borderRadius: 4,
                 }}
@@ -266,13 +239,13 @@ function CfgRow({
               </span>
             )}
           </div>
-          <div className="text-xs break-all" style={{ fontFamily: MONO, color: T.accentStrong }}>
+          <div className="text-[13px] break-all" style={{ fontFamily: MONO, color: T.accentStrong }}>
             {p.key}
           </div>
           {/* 手機或長值：預設值放在 key 下方，不和說明搶寬度 */}
           {stackDefault && (
             <div className="flex items-start gap-1.5 mt-1.5">
-              <span className="text-[10px] flex-shrink-0 pt-[4px]" style={{ color: T.textMuted }}>
+              <span className="text-xs flex-shrink-0 pt-[4px]" style={{ color: T.textMuted }}>
                 預設值
               </span>
               {defaultBadge}
@@ -281,8 +254,8 @@ function CfgRow({
         </div>
         {/* 桌機短值：預設值在右欄，最多佔 40% 寬 */}
         {!stackDefault && (
-          <div className="text-right min-w-0 flex-shrink" style={{ maxWidth: '40%' }}>
-            <div className="text-[10px] mb-1" style={{ color: T.textMuted }}>
+          <div className="relative text-right min-w-0 flex-shrink" style={{ maxWidth: '40%' }}>
+            <div className="sr-only">
               預設值
             </div>
             {defaultBadge}
@@ -474,114 +447,88 @@ function CfgBody({
   }, [articles.data, all]);
 
   return (
-    <div
-      style={{
-        maxWidth: 820,
-        margin: '0 auto',
-        padding: mobile ? '16px 14px 24px' : '28px 32px 40px',
-      }}
-    >
-      <div
-        className="font-extrabold text-text"
-        style={{ fontSize: mobile ? 18 : 22, letterSpacing: '-0.4px' }}
-      >
-        設定指引
-      </div>
-      <div
-        className="text-[13px] mt-1"
-        style={{ color: T.textMuted, marginBottom: mobile ? 12 : 16 }}
-      >
-        搜尋要調整的設定，點選即可查看寫法與相關說明
-        {data && <span className="inline-block ml-2 text-text-sec">適用版本　{productVersion || '未註明'}</span>}
-      </div>
-
-      <CfgSearch value={query} onChange={q => { setOpen(null); setQuery(q); }} mobile={mobile} />
-
-      {sheets.length > 0 && (
-        <div className="mt-3">
-          <CfgChips cats={sheets} value={cat} onChange={c => { setOpen(null); setCat(c); }} counts={counts} mobile={mobile} />
+    <>
+      <div className="cfg-cover">
+        <AlpineView />
+        <div className="cfg-frame relative">
+          <h1>設定指引</h1>
+          <p className="mt-1.5 text-text-sec text-sm sm:text-[15px]">查詢 XRESTA 參數、預設值與設定方式</p>
+          <CfgSearch value={query} onChange={q => { setOpen(null); setQuery(q); }} mobile={mobile} />
         </div>
-      )}
-
-      <div
-        className="text-xs"
-        style={{
-          marginTop: 12,
-          marginBottom: mobile ? 16 : 22,
-          color: '#92400e',
-          background: T.amberBg,
-          border: `1px solid ${T.amberBorder}`,
-          borderRadius: 8,
-          padding: '8px 12px',
-        }}
-      >
-        <strong>注意：</strong>修改設定後需重啟服務方能生效
       </div>
-
-      {open && data && !all.some(p => p.uid === open) && <MissingDetail name="設定" back={() => setOpen(null)} />}
-      {loading && <LoadingState />}
-      {error && <ErrorState message={error} onRetry={reload} />}
-
-      {!loading && !error && groups.length === 0 && (
-        <div
-          className="text-center"
-          style={{
-            padding: '40px 16px',
-            background: T.surface,
-            border: `1px dashed ${T.border}`,
-            borderRadius: T.radius,
-          }}
-        >
-          <div className="text-sm font-semibold mb-1" style={{ color: T.textSec }}>
-            {query ? `找不到「${query}」相關的設定` : '目前沒有設定資料'}
+      <div className="cfg-frame cfg-body">
+        <aside className="min-w-0">
+          {sheets.length > 0 && <CfgChips cats={sheets} value={cat}
+            onChange={c => { setOpen(null); setCat(c); }} counts={counts} mobile={mobile} />}
+          <div className="cfg-info">
+            {data && <p className="flex items-center gap-2">
+              <SymbolIcon name="release-notes" size={16} />
+              適用版本<span className="break-all">{productVersion || '未註明'}</span>
+            </p>}
+            <p className="flex items-start gap-2">
+              <SymbolIcon name="restart" size={16} />
+              修改設定後需重啟服務方能生效
+            </p>
           </div>
-          <div className="text-xs" style={{ color: T.textMuted }}>
-            試試其他關鍵字，或到「故障排除」搜尋
-          </div>
-        </div>
-      )}
+        </aside>
+        <div className="min-w-0">
+          {open && data && !all.some(p => p.uid === open) && <MissingDetail name="設定" back={() => setOpen(null)} />}
+          {loading && <LoadingState />}
+          {error && <ErrorState message={error} onRetry={reload} />}
 
-      {!loading &&
-        !error &&
-        groups.map((g) => (
-          <section key={g.id} style={{ marginBottom: mobile ? 16 : 20 }}>
-            <div className="flex flex-wrap items-baseline gap-x-2 mb-2 px-0.5">
-              <span className="text-[13px] font-bold text-text min-w-0" style={WRAP}>
-                {g.section || g.sheet}
-              </span>
-              {cat === '全部' && g.section && (
-                <span className="text-[11px]" style={{ color: T.textMuted }}>
-                  {g.sheet}
-                </span>
-              )}
-              <span className="text-xs" style={{ color: T.textMuted }}>
-                {g.items.length} 項
-              </span>
-            </div>
+          {!loading && !error && groups.length === 0 && (
             <div
-              className="bg-white overflow-hidden"
+              className="text-center"
               style={{
-                border: `1px solid ${T.border}`,
+                padding: '40px 16px',
+                background: T.surface,
+                border: `1px dashed ${T.border}`,
                 borderRadius: T.radius,
-                boxShadow: T.shadow,
               }}
             >
-              {g.items.map((p, i) => (
-                <CfgRow
-                  key={p.uid}
-                  p={p}
-                  mobile={mobile}
-                  last={i === g.items.length - 1}
-                  open={open === p.uid}
-                  onToggle={() => setOpen(open === p.uid ? null : p.uid)}
-                  related={relatedByKey.get(p.uid) ?? []}
-                  onOpenArticle={slug => navigate('troubleshooting', slug)}
-                />
-              ))}
+              <div className="text-sm font-semibold mb-1" style={{ color: T.textSec }}>
+                {query ? `找不到「${query}」相關的設定` : '目前沒有設定資料'}
+              </div>
+              <div className="text-xs" style={{ color: T.textMuted }}>
+                試試其他關鍵字，或到「故障排除」搜尋
+              </div>
             </div>
-          </section>
-        ))}
-    </div>
+          )}
+
+          {!loading &&
+            !error &&
+            groups.map((g) => (
+              <section key={g.id} className="cfg-group">
+                <div className="cfg-group-heading">
+                  <h2 className="min-w-0 flex items-center gap-2" style={WRAP}>
+                    {cat === '全部' && g.section && <>
+                      <span className="text-sm font-medium text-text-muted">{g.sheet}</span>
+                      <ChevronRight className="text-slate-400 shrink-0" />
+                    </>}
+                    {g.section || g.sheet}
+                  </h2>
+                  <span className="text-xs text-text-muted shrink-0">{g.items.length} 項</span>
+                  {!mobile && <span className="ml-auto text-[13px] font-medium text-text-muted shrink-0 pr-8">預設值</span>}
+                </div>
+                <div>
+                  {g.items.map((p, i) => (
+                    <CfgRow
+                      key={p.uid}
+                      p={p}
+                      mobile={mobile}
+                      last={i === g.items.length - 1}
+                      open={open === p.uid}
+                      onToggle={() => setOpen(open === p.uid ? null : p.uid)}
+                      related={relatedByKey.get(p.uid) ?? []}
+                      onOpenArticle={slug => navigate('troubleshooting', slug)}
+                    />
+                  ))}
+                </div>
+              </section>
+            ))}
+        </div>
+      </div>
+    </>
   );
 }
 

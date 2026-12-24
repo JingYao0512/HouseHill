@@ -196,7 +196,7 @@ function IssueCard({
         }}
       >
         <div className="flex items-center justify-between mb-1.5">
-          <span style={{ fontFamily: MONO, fontSize: 11, color: T.textMuted }}>
+          <span style={{ fontFamily: MONO, fontSize: 12, color: T.textMuted }}>
             {shortId(issue.id)}
           </span>
           <div className="flex gap-[5px]">
@@ -209,7 +209,7 @@ function IssueCard({
           </div>
         </div>
         <div className="text-sm font-semibold text-text mb-1">{issue.title}</div>
-        <div className="text-[11px]" style={{ color: T.textMuted }}>
+        <div className="text-xs" style={{ color: T.textMuted }}>
           負責人　{issue.assignee || '未指派'} · {formatDate(issue.updated_at)}
         </div>
       </a>
@@ -224,17 +224,17 @@ function IssueCard({
         background: T.surface,
         border: `1px solid ${T.border}`,
         borderRadius: T.radius,
-        padding: '14px 18px',
+        padding: '18px 20px',
         boxShadow: T.shadow,
         borderLeft: `3px solid ${sev.color}`,
         marginBottom: 10,
       }}
     >
-      <div className="flex items-center gap-2.5 mb-1.5 flex-wrap">
-        <span style={{ fontFamily: MONO, fontSize: 11, color: T.textMuted }}>
+      <div className="flex items-center gap-2.5 mb-2.5 flex-wrap">
+        <span style={{ fontFamily: MONO, fontSize: 12, color: T.textMuted }}>
           {shortId(issue.id)}
         </span>
-        <span className="flex-1 text-sm font-semibold text-text" style={{ minWidth: 120 }}>
+        <span className="flex-1 text-[15px] font-semibold text-text" style={{ minWidth: 120 }}>
           {issue.title}
         </span>
         <Badge color={sev.color} bg={sev.bg} border={sev.border}>
@@ -244,7 +244,7 @@ function IssueCard({
           {stat.label}
         </Badge>
       </div>
-      <div className="text-xs flex gap-4 flex-wrap" style={{ color: T.textMuted }}>
+      <div className="text-[13px] flex gap-4 flex-wrap" style={{ color: T.textMuted }}>
         <span>負責人　{issue.assignee || '未指派'}</span>
         {issue.related_config_key && (
           <span style={{ fontFamily: MONO }}>參數：{issue.related_config_key}</span>
@@ -326,7 +326,7 @@ function IssueSquare({
           {stat.label}
         </Badge>
         <span
-          className="text-[11px] whitespace-nowrap overflow-hidden text-ellipsis max-w-full"
+          className="text-xs whitespace-nowrap overflow-hidden text-ellipsis max-w-full"
           style={{ color: T.textMuted }}
         >
           {formatDate(issue.updated_at).slice(5)}
@@ -385,7 +385,7 @@ function IssueTable({
                 <div className="text-[13px] font-semibold text-text whitespace-nowrap overflow-hidden text-ellipsis">
                   {issue.title}
                 </div>
-                <div className="text-[11px] mt-0.5" style={{ color: T.textMuted }}>
+                <div className="text-xs mt-0.5" style={{ color: T.textMuted }}>
                   <span style={{ fontFamily: MONO }}>{shortId(issue.id)}</span> ·{' '}
                   {formatDate(issue.updated_at)}
                   <span className="block truncate">負責人　{issue.assignee || '未指派'}</span>
@@ -413,7 +413,7 @@ function IssueTable({
       }}
     >
       <div
-        className="grid text-[11px] font-bold uppercase"
+        className="grid text-xs font-bold uppercase"
         style={{
           gridTemplateColumns: COLS,
           gap: 12,
@@ -445,7 +445,7 @@ function IssueTable({
               borderBottom: i < items.length - 1 ? `1px solid ${T.borderLight}` : 'none',
             }}
           >
-            <span style={{ fontFamily: MONO, fontSize: 11, color: T.textMuted }}>
+            <span style={{ fontFamily: MONO, fontSize: 12, color: T.textMuted }}>
               {shortId(issue.id)}
             </span>
             <span className="flex items-center gap-2 min-w-0">
@@ -463,13 +463,13 @@ function IssueTable({
                 <span className="block text-xs text-text-muted truncate">負責人　{issue.assignee || '未指派'}</span>
               </span>
             </span>
-            <span className="text-[11px] font-semibold" style={{ color: sev.color }}>
+            <span className="text-xs font-semibold" style={{ color: sev.color }}>
               {sev.label}
             </span>
             <Badge color={stat.color} bg={stat.bg} border={stat.border} size="sm">
               {stat.label}
             </Badge>
-            <span className="text-[11px]" style={{ color: T.textMuted, fontFamily: MONO }}>
+            <span className="text-xs" style={{ color: T.textMuted, fontFamily: MONO }}>
               {formatDate(issue.updated_at)}
             </span>
           </a>
@@ -647,7 +647,7 @@ function IssueDetail({
         }}
       >
         <div className="flex flex-wrap gap-2.5 mb-3">
-          <span style={{ fontFamily: MONO, fontSize: 11, color: T.textMuted }}>{issue.id}</span>
+          <span style={{ fontFamily: MONO, fontSize: 12, color: T.textMuted }}>{issue.id}</span>
           <Badge color={sev.color} bg={sev.bg} border={sev.border}>
             {sev.label}
           </Badge>
@@ -693,7 +693,7 @@ function IssueDetail({
 
         {/* 留言（任何登入者） */}
         <div className="mt-5">
-          <div className="text-[11px] font-bold mb-2" style={{ color: T.textMuted }}>
+          <div className="text-xs font-bold mb-2" style={{ color: T.textMuted }}>
             留言{comments.length > 0 && ` · ${comments.length}`}
           </div>
           {comments.map((c) => (
@@ -709,7 +709,7 @@ function IssueDetail({
             >
               <div className="flex items-center gap-2 mb-1">
                 <span className="text-[12px] font-semibold text-text">{c.author}</span>
-                <span className="text-[11px]" style={{ color: T.textMuted }}>
+                <span className="text-xs" style={{ color: T.textMuted }}>
                   {formatDate(c.created_at)}
                 </span>
               </div>
@@ -823,10 +823,10 @@ export default function Issues({ onNav, onCreate, onLogout, isAdmin, isManager, 
   ].some(value => value?.toLowerCase().includes(text.trim().toLowerCase()));
   const filtered = base.filter(i => match(i, query));
   const scopeButtons = (
-    <div className={isMobile ? 'flex flex-wrap items-center gap-2 mb-3' : 'flex flex-col items-start gap-1'}>
+    <div className={isMobile ? 'flex flex-wrap items-center gap-2 mb-3' : 'flex flex-col gap-1'}>
       {(['all','mine','assigned'] as const).map((value, idx) =>
         <button key={value} aria-pressed={scope === value}
-          className="text-xs font-semibold text-text-sec px-2 py-2 rounded-lg aria-pressed:text-accent aria-pressed:bg-blue-50"
+          className="text-[13px] md:text-sm text-left font-medium text-text-sec px-2.5 py-2 rounded-lg hover:bg-bg aria-pressed:text-accent-strong aria-pressed:bg-blue-50 aria-pressed:font-semibold"
           onClick={() => { setSelected(null); setScope(value); }}>
           {['所有人','我回報的','待我處理'][idx]}
         </button>)}
@@ -926,7 +926,7 @@ export default function Issues({ onNav, onCreate, onLogout, isAdmin, isManager, 
                   <button
                     key={f.id}
                     onClick={() => setFilter(f.id)}
-                    className="rounded-[20px] text-xs font-semibold cursor-pointer whitespace-nowrap transition-all duration-150"
+                    className="rounded-[20px] text-[13px] font-semibold cursor-pointer whitespace-nowrap transition-all duration-150"
                     style={{
                       padding: '5px 14px',
                       background: on ? T.primary : 'white',
@@ -942,12 +942,12 @@ export default function Issues({ onNav, onCreate, onLogout, isAdmin, isManager, 
             <main className="flex-1 overflow-y-auto px-3.5 pt-3 pb-20">
               {scopeButtons}
               <div className="flex justify-between items-center mb-3 gap-2">
-                <span className="text-[15px] font-bold text-text">異常回報</span>
+                <span className="text-lg font-bold text-text">異常回報</span>
                 <div className="flex items-center gap-2">
                   <ViewToggle value={view} onChange={setView} compact />
                   <button
                     onClick={onCreate}
-                    className="flex items-center gap-1 px-3 py-1.5 bg-primary text-white border-0 rounded-[8px] text-xs font-bold cursor-pointer whitespace-nowrap"
+                    className="flex items-center gap-1 px-3 py-2 bg-accent text-white border-0 rounded-[8px] text-xs font-bold cursor-pointer whitespace-nowrap"
                   >
                     + 新增
                   </button>
@@ -962,7 +962,7 @@ export default function Issues({ onNav, onCreate, onLogout, isAdmin, isManager, 
             </main>
           </>
         )}
-        <SearchFAB onOpen={() => setSearchOpen(true)} />
+        {!selected && <SearchFAB onOpen={() => setSearchOpen(true)} />}
         <MobileNav active="issues" onNav={onNav} />
       </div>
     );
@@ -982,33 +982,24 @@ export default function Issues({ onNav, onCreate, onLogout, isAdmin, isManager, 
         onAdminClick={onAdminClick}
       />
       <div
-        className="bg-white px-6 py-2.5 flex gap-3 flex-shrink-0"
+        className="bg-white px-6 py-4 flex items-center gap-3 lg:gap-6 flex-shrink-0"
         style={{ borderBottom: `1px solid ${T.border}` }}
       >
-        {stats.map((s, i) => (
-          <div
-            key={s.label}
-            className="flex items-center gap-2 px-4 py-1.5 rounded-lg"
-            style={{
-              background: i === 0 ? T.bg : T.surface,
-              border: `1px solid ${i === 0 ? T.border : T.borderLight}`,
-            }}
-          >
-            <div className="text-xl font-extrabold leading-none" style={{ color: s.color }}>
-              {s.val}
-            </div>
-            <div className="text-xs text-text-sec font-medium">{s.label}</div>
+        <h1 className="text-xl lg:text-2xl font-bold pr-4 lg:pr-7 border-r border-border">異常回報</h1>
+        {stats.map(s => (
+          <div key={s.label} className="flex items-center gap-2">
+            <span className="size-2 rounded-full" style={{ background: s.color }} />
+            <span className="text-sm text-text-sec font-medium">{s.label}</span>
+            <span className="text-lg font-bold tabular-nums">{s.val}</span>
           </div>
         ))}
-        <button
-          onClick={onCreate}
-          className="ml-auto flex items-center gap-1.5 px-4 py-[7px] bg-primary text-white border-0 rounded-[8px] text-[13px] font-bold cursor-pointer"
-        >
+        <button onClick={onCreate}
+          className="ml-auto flex items-center gap-1.5 px-4 py-2.5 bg-accent hover:bg-accent-strong text-white rounded-lg shadow-soft text-sm font-semibold">
           + 新增回報
         </button>
       </div>
       <div className="flex flex-1 overflow-hidden">
-        <aside className="w-[200px] bg-white border-r border-border px-2.5 py-4 flex-shrink-0 overflow-y-auto">
+        <aside className="w-[186px] lg:w-[220px] bg-white border-r border-border px-3 py-6 flex-shrink-0 overflow-y-auto">
           <SidebarLabel>篩選</SidebarLabel>
           {(
             [
@@ -1068,7 +1059,9 @@ export default function Issues({ onNav, onCreate, onLogout, isAdmin, isManager, 
             ) : (
               <>
                 <div className="flex items-center justify-between mb-3.5 gap-3">
-                  <span className="text-[17px] font-bold text-text">異常回報</span>
+                  <h2 className="text-[17px] font-bold text-text">
+                    {scope === 'mine' ? '我回報的案件' : scope === 'assigned' ? '待我處理的案件' : '案件列表'}
+                  </h2>
                   <div className="flex items-center gap-3">
                     <ViewToggle value={view} onChange={setView} />
                     <span className="text-xs whitespace-nowrap" style={{ color: T.textMuted }}>

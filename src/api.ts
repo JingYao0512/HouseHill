@@ -407,17 +407,20 @@ export const deleteIssueAttachment = (issueId: string, filename: string) =>
 
 // ── Requirements (需求管理) ──────────────────────────────────────────
 // 讀取與提出（建立）開放給登入者；更新/刪除限 manager 以上（後端 @manager_required，否則回 403）。
-// 一般使用者提出時後端只收：內容、需求來源、希望完成日、急迫性、軟體。
+// 一般使用者提出時後端只收：標題、內容、需求來源、希望完成日、急迫性、軟體、區域。
 // App 是主檔：Excel 匯入只新增需求，之後的進度、負責人、預計完成日都在 App 裡維護。
 
 export type RequirementStatus = 'pending' | 'in-progress' | 'done' | 'on-hold' | 'rejected';
 export type RequirementPriority = 'high' | 'medium' | 'low';
 export type RequirementSoftware = 'human' | 'vet' | 'hcr' | 'viewer';
+export type RequirementRegion =
+  | 'taiwan' | 'asia' | 'east-asia' | 'india' | 'europe' | 'americas' | 'middle-east';
 
 /** 畫面顯示/編輯的欄位 */
 export interface Requirement {
   id: string;
-  /** 需求標題（內容） */
+  /** 標題；匯入與舊資料可能沒有，顯示時用 requirementTitle() */
+  title?: string;
   content: string;
   submitted_date: string;
   priority: RequirementPriority;
@@ -425,6 +428,8 @@ export interface Requirement {
   target_version: string;
   /** 舊資料可能為空字串（未指定） */
   software: RequirementSoftware | '';
+  /** 區域；匯入與舊資料可能沒有（未指定） */
+  region?: RequirementRegion | '';
   /** 舊資料可能殘留 evaluating，顯示時用 reqmtStatusOf() 容錯 */
   status: RequirementStatus;
   assignee: string;
@@ -444,6 +449,16 @@ export interface Requirement {
   created_at: string;
   updated_at: string;
 }
+
+/** 顯示用標題：沒有填標題的需求（匯入、舊資料）以內容第一行代替。 */
+export const requirementTitle = (r: Pick<Requirement, 'title' | 'content'>) =>
+  r.title?.trim() || r.content?.trim().split('\n')[0] || '（無內容）';
+
+/** 標題以外的內容，供卡片預覽；沒有標題時略過已當成標題的第一行。 */
+export const requirementPreview = (r: Pick<Requirement, 'title' | 'content'>) => {
+  const content = r.content?.trim() ?? '';
+  return r.title?.trim() ? content : content.split('\n').slice(1).join('\n').trim();
+};
 
 export interface RequirementStats {
   total: number;

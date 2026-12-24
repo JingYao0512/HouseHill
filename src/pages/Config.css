@@ -1,0 +1,78 @@
+.cfg-frame { width: min(1184px, 91%); margin-inline: auto; }
+.cfg-cover {
+  position: relative;
+  overflow: hidden;
+  background: #eaf3ff;
+  padding: 34px 0 36px;
+}
+.alpine-view { position: absolute; right: 0; bottom: 0; height: 100%; width: auto; pointer-events: none; }
+.cfg-cover .alpine-view { max-width: 100%; }
+.cfg-cover h1 { font-size: 30px; font-weight: 800; letter-spacing: -.025em; line-height: 1.35; }
+.cfg-search {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  background: white;
+  padding: 0 17px;
+  height: 50px;
+  margin-top: 22px;
+  width: min(545px, 52%);
+  border: 1px solid #cfdaeb;
+  border-radius: 12px;
+  box-shadow: 0 3px 10px rgba(31, 75, 137,.08);
+}
+.cfg-search:focus-within { border-color: #2563eb; box-shadow: 0 0 0 3px #2563eb21; }
+.cfg-body { display: grid; grid-template-columns: 22% minmax(0,1fr); gap: 28px; padding-block: 28px; }
+.cfg-body aside { align-self: start; position: sticky; top: 20px; max-height: calc(100dvh - 116px); overflow-y: auto; }
+.cfg-filters, .cfg-group { @apply bg-white border border-border rounded-xl shadow-soft; }
+.cfg-filters { padding: 10px; }
+.cfg-filters h2 { @apply text-text-muted font-semibold text-[13px]; padding: 8px 12px 12px; }
+.cfg-filters button {
+  @apply flex items-center gap-3 w-full text-text-sec font-medium text-sm rounded-lg hover:bg-bg transition-colors;
+  padding: 12px;
+}
+.cfg-filters button[aria-pressed="true"] { @apply text-accent-strong bg-accent-bg font-semibold; }
+.cfg-count { margin-left: auto; font-size: 13px; font-variant-numeric: tabular-nums; }
+.cfg-info { @apply text-text-muted text-[13px] leading-5; padding: 18px 7px; }
+.cfg-info svg { margin-top: 2px; }
+.cfg-info p + p { margin-top: 12px; }
+.cfg-info p:last-child svg { @apply text-amber; }
+.cfg-group { margin-bottom: 20px; overflow: hidden; }
+.cfg-group-heading {
+  @apply flex items-center gap-3 border-b border-border;
+  padding: 16px 24px;
+}
+.cfg-group-heading h2 { @apply text-[17px] font-bold; }
+.cfg-row:focus-visible, .cfg-filters button:focus-visible { outline-offset: -3px; }
+.cfg-row:hover, .cfg-row[aria-expanded="true"] { background: #f7faff; }
+@media (max-width: 1040px) {
+  .cfg-frame { width: 94%; }
+  .cfg-body { gap: 18px; grid-template-columns: 190px minmax(0,1fr); }
+  .cfg-cover .alpine-view { right: -8%; }
+  .cfg-cover { padding: 24px 0; }
+  .cfg-filters button { padding: 11px 8px; gap: 8px; }
+}
+@media (max-width: 767px) {
+  .cfg-frame { width: auto; margin-inline: 16px; }
+  .cfg-cover { padding: 22px 0 18px; }
+  .cfg-cover h1 { font-size: 24px; }
+  .cfg-cover p { font-size: 13px; }
+  .cfg-cover .alpine-view { right: -25px; height: 105px; top: 0; mask-image: linear-gradient(black 63%, transparent 100%); }
+  .cfg-cover::after {
+    content: ''; position: absolute; inset: 0;
+    background: linear-gradient(to right,#eaf3ff 32%, #eaf3ffc9 54%, transparent 74%), linear-gradient(to top,#eaf3ff 30%, transparent 56%);
+  }
+  .cfg-cover .cfg-frame { z-index: 1; }
+  .cfg-search { height: 46px; width: 100%; padding: 0 12px; margin-top: 16px; gap: 10px; }
+  .cfg-search input { font-size: 16px; }
+  .cfg-body { display: block; padding-block: 14px; }
+  .cfg-body aside { position: static; max-height: none; overflow: visible; }
+  .cfg-filters { @apply no-scrollbar flex gap-2 overflow-x-auto p-0 bg-transparent shadow-none border-none rounded-none; }
+  .cfg-filters button { @apply bg-white border border-border w-auto shrink-0; padding: 8px 12px; gap: 6px; }
+  .cfg-filters button[aria-pressed="true"] { @apply border-accent-border; }
+  .cfg-info { display: flex; flex-wrap: wrap; gap: 4px 16px; padding: 10px 0 12px; font-size: 12px; }
+  .cfg-info p + p { margin: 0; }
+  .cfg-info p { gap: 5px; }
+  .cfg-group-heading { padding: 13px 16px; }
+  .cfg-group-heading h2 { font-size: 16px; }
+}

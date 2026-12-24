@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 
 export function SidebarLabel({ children }: { children: ReactNode }) {
   return (
-    <div className="text-[10px] font-bold text-text-muted uppercase tracking-[1px] px-2 mb-2.5">
+    <div className="text-xs font-bold text-text-muted uppercase tracking-[1px] px-2 mb-2.5">
       {children}
     </div>
   );
@@ -32,13 +32,13 @@ export function SidebarItem({
   return (
     <button
       onClick={onClick}
-      className="flex items-center gap-2 w-full text-left rounded-[8px] mb-0.5 transition-all duration-150 cursor-pointer"
+      className="flex items-center gap-2 w-full text-left rounded-[8px] mb-0.5 hover:bg-bg transition-colors duration-150 cursor-pointer"
       style={{
         padding: '9px 10px',
         border: active ? `1px solid ${activeBorder}` : '1px solid transparent',
         background: active ? activeBg : 'transparent',
         color: active ? activeColor : '#475569',
-        fontSize: 13,
+        fontSize: 14,
         fontWeight: active ? 600 : 500,
       }}
     >

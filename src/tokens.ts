@@ -3,34 +3,34 @@
 // (gradients, dynamic per-severity colors, inline svg fills, etc.).
 
 export const T = {
-  bg: '#f8fafc',
+  bg: '#f5f7fb',
   surface: '#ffffff',
-  border: '#e2e8f0',
-  borderLight: '#f1f5f9',
-  text: '#0f172a',
+  border: '#dfe5ee',
+  borderLight: '#e9edf4',
+  text: '#112443',
   textSec: '#475569',
   textMuted: '#52647a',
-  primary: '#0f172a',
-  accent: '#3b82f6',
+  primary: '#112443',
+  accent: '#245ed8',
   accentBg: '#eff6ff',
   accentBorder: '#bfdbfe',
-  accentStrong: '#1e40af',
-  green: '#16a34a',
+  accentStrong: '#1d50b8',
+  green: '#087653',
   greenBg: '#f0fdf4',
   greenBorder: '#bbf7d0',
-  red: '#ef4444',
+  red: '#c83045',
   redBg: '#fef2f2',
   redBorder: '#fecaca',
-  amber: '#d97706',
+  amber: '#9a5309',
   amberBg: '#fffbeb',
   amberBorder: '#fde68a',
-  purple: '#7c3aed',
+  purple: '#6b40c4',
   purpleBg: '#f5f3ff',
   purpleBorder: '#ddd6fe',
   // 陰影與圓角（對齊 design handoff 的 T）
-  shadow: '0 1px 3px rgba(0,0,0,0.08)',
-  shadowMd: '0 4px 12px rgba(0,0,0,0.08)',
-  shadowBtn: '0 4px 14px rgba(15,23,42,0.35)',
+  shadow: '0 2px 5px rgba(25,52,91,0.035)',
+  shadowMd: '0 8px 24px rgba(25,52,91,0.09)',
+  shadowBtn: '0 3px 8px rgba(23,57,112,0.15)',
   radius: 12,
   radiusSm: 8,
 } as const;
@@ -48,6 +48,8 @@ export type Role = 'user' | 'manager' | 'admin';
 export type ReqStatus = 'pending' | 'in-progress' | 'done' | 'on-hold' | 'rejected';
 // 軟體（單選；匯入時由 Excel 分頁名稱決定，舊資料可能為空字串＝未指定）
 export type Software = 'human' | 'vet' | 'hcr' | 'viewer';
+// 區域（單選；匯入與舊資料為空字串＝未指定）
+export type Region = 'taiwan' | 'asia' | 'east-asia' | 'india' | 'europe' | 'americas' | 'middle-east';
 export type Priority = 'high' | 'medium' | 'low';
 
 export interface ColorTriad {
@@ -110,6 +112,19 @@ export const softwareStyle: Record<Software, ColorTriad> = {
 
 export const softwareOf = (s: string): ColorTriad | null =>
   softwareStyle[s as Software] ?? null;
+
+// 區域：只有名稱，標籤一律用中性色，避免和急迫性、進度的顏色混淆
+export const regionLabel: Record<Region, string> = {
+  taiwan: '臺灣',
+  asia: '亞洲區',
+  'east-asia': '東亞區',
+  india: '印度',
+  europe: '歐洲',
+  americas: '美洲',
+  'middle-east': '中東',
+};
+
+export const regionOf = (s?: string): string => regionLabel[s as Region] ?? '';
 
 // 優先順序（高中低，交通號誌配色）
 export const priStyle: Record<Priority, ColorTriad> = {
