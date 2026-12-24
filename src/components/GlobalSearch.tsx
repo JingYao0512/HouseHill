@@ -1,3 +1,4 @@
+import { useReport } from '../hooks/useReport';
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { hrefFor, navigate, subscribe } from '../hooks/useHashRoute';
 import { findResults, loadIndex, scopes, type Scope } from '../search';
@@ -17,6 +18,7 @@ function highlight(value: string, term: string) {
 }
 
 export default function GlobalSearch() {
+  const report = useReport();
   const open = useSyncExternalStore(subscribe, isOpen);
   const dialog = useRef<HTMLDialogElement>(null);
   const input = useRef<HTMLInputElement>(null);
@@ -104,7 +106,7 @@ export default function GlobalSearch() {
           <div className="text-center py-6">
             <p className="text-text-sec mb-3">目前沒有符合的結果，可縮短關鍵字或使用錯誤碼。</p>
             {scope !== 'all' && <button className="text-accent mr-3" onClick={() => setScope('all')}>搜尋全部</button>}
-            <button className="text-accent font-bold" onClick={() => navigate('issue-create')}>建立異常回報</button>
+            <button className="text-accent font-bold" onClick={() => report({query: query.trim()})}>建立異常回報</button>
           </div> :
           visible.map(({page, hits}) => <section key={page} className="mb-4">
             <h3 className="text-text-sec font-semibold text-xs mb-1">{scopes[page]} · {hits.length}</h3>
@@ -126,6 +128,7 @@ export default function GlobalSearch() {
               setScope(page); changeQuery(query);
             }}>查看全部 {hits.length} 筆{scopes[page]} →</button>}
           </section>)}
+        {!!visible.length && <button className="p-2 text-accent font-semibold" onClick={() => report({query: query.trim()})}>仍未解決，建立回報 →</button>}
       </div>
     </div>
   </dialog>;

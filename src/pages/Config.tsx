@@ -422,13 +422,13 @@ function CfgBody({
       Promise.all([
         fetchConfig(signal),
         fetchConfigSheetOrder(signal)
-          .then((r) => r.sheet_order)
           .catch(() => null),
       ]),
     []
   );
   const data = loaded?.[0] ?? null;
-  const sheetOrder = loaded?.[1] ?? null;
+  const sheetOrder = loaded?.[1]?.sheet_order ?? null;
+  const productVersion = loaded?.[1]?.product_version;
   const articles = useApi<ArticleListItem[]>((signal) => fetchArticles({}, signal), []);
   const [cat, setCat] = useViewState('category', '全部');
   const { id: open, select: setOpen } = useDetail('config', !!data);
@@ -492,6 +492,7 @@ function CfgBody({
         style={{ color: T.textMuted, marginBottom: mobile ? 12 : 16 }}
       >
         搜尋要調整的設定，點選即可查看寫法與相關說明
+        {data && <span className="inline-block ml-2 text-text-sec">適用版本　{productVersion || '未註明'}</span>}
       </div>
 
       <CfgSearch value={query} onChange={q => { setOpen(null); setQuery(q); }} mobile={mobile} />

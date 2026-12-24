@@ -10,7 +10,7 @@ export default {
         'border-light': '#f1f5f9',
         text: '#0f172a',
         'text-sec': '#475569',
-        'text-muted': '#94a3b8',
+        'text-muted': '#52647a',
         primary: '#0f172a',
         accent: '#3b82f6',
         'accent-bg': '#eff6ff',

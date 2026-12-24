@@ -1,3 +1,5 @@
+import { IssueLinks } from '../components/IssueLinks';
+import { useReport } from '../hooks/useReport';
 import { useDetail, hrefFor } from '../hooks/useHashRoute';
 import { useViewState } from '../hooks/useViewState';
 import MissingDetail from '../components/MissingDetail';
@@ -131,6 +133,7 @@ function VersionCard({
   query?: string;
   mobile?: boolean;
 }) {
+  const report = useReport();
   const ts = rnTypeStyle[type];
   return (
     <div
@@ -161,6 +164,7 @@ function VersionCard({
         >
           {type}
         </span>
+        <button className="ml-auto text-xs font-semibold text-accent" onClick={() => report({version: v.version})}>回報此版本問題</button>
         {latest && (
           <span
             className="text-[10px] font-bold text-white"
@@ -200,6 +204,7 @@ function VersionCard({
           </div>
         ))}
       </div>
+      <IssueLinks items={v.issues} />
     </div>
   );
 }
@@ -506,9 +511,10 @@ export default function ReleaseNotes({ onNav, onLogout, isAdmin, isManager, onAd
   const isMobile = useIsMobile();
   // 左側清單需要額外 ~232px；空間不夠時（含平板）只顯示時間軸
   const showList = useMediaQuery('(min-width: 1180px)');
-  const versions = useApi<ReleaseVersionListItem[]>((signal) => fetchVersions(signal), []);
+  const versions = useApi<ReleaseVersionListItem[]>((signal) => fetchVersions(signal, true), []);
   const [filter, setFilter] = useViewState<'all' | KindId>('filter', 'all');
   const [query, setQuery] = useViewState('query', '');
+  const [previous, setPrevious] = useState<string>();
   const [editing, setEditing] = useState(false);
   const [active, setActive] = useState<string | null>(null);
   const mainRef = useRef<HTMLElement | null>(null);
@@ -647,6 +653,7 @@ export default function ReleaseNotes({ onNav, onLogout, isAdmin, isManager, onAd
             </div>
 
             {id && versions.data && !list.some(v => v.slug === id) && <MissingDetail name="版本" back={back} />}
+            {list[0]?.links_unavailable && <button className="text-sm text-red" onClick={versions.reload}>關聯案件載入失敗，重試</button>}
             {versions.loading && <LoadingState />}
             {versions.error && <ErrorState message={versions.error} onRetry={versions.reload} />}
             {!versions.loading && !versions.error && (
@@ -661,7 +668,9 @@ export default function ReleaseNotes({ onNav, onLogout, isAdmin, isManager, onAd
         <ReleaseNoteEditor
           mobile={isMobile}
           onClose={() => setEditing(false)}
-          onSaved={() => {
+          previous={previous}
+          onSaved={original => {
+            setPrevious(original);
             setEditing(false);
             versions.reload();
           }}

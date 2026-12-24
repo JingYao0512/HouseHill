@@ -1,3 +1,7 @@
+import type { ReportSource } from '../hooks/useReport';
+import { hrefFor } from '../hooks/useHashRoute';
+import { softwareStyle } from '../tokens';
+import type { IssueContext } from '../api';
 import { flatten } from '../parameters';
 import { useDetail } from '../hooks/useHashRoute';
 import { useEffect, useMemo, useState, useRef } from 'react';
@@ -25,6 +29,8 @@ import type { PageId } from '../types';
 import { useIsMobile } from '../hooks/useMediaQuery';
 
 interface Props {
+  source?: ReportSource;
+  onConsumed?: () => void;
   onNav: (id: PageId) => void;
   onDone: (issueId?: string) => void;
   onCancel: () => void;
@@ -76,7 +82,41 @@ function SeverityOption({
   );
 }
 
-function MdEditor({
+const steps = '重現步驟\n1. \n2. \n\n預期結果\n\n實際結果\n';
+
+function InsertSteps({ value, onChange }: { value: string; onChange: (s: string) => void }) {
+  const next = value ? value + '\n\n' + steps : steps;
+  return <button className="text-accent text-xs font-semibold p-2 disabled:opacity-50"
+    disabled={next.length > 5000 || value.includes(steps.trim())}
+    onClick={() => onChange(next)}>插入重現步驟</button>;
+}
+
+function ReportFields({ f }: { f: ReturnType<typeof useIssueForm> }) {
+  const cls = 'block mt-1.5 border border-border rounded-lg w-full bg-white text-sm p-2.5 font-normal text-text';
+  return <div className="grid grid-cols-2 gap-3 mt-4 text-xs text-text-sec font-semibold">
+    <label>發生軟體
+      <select className={cls} aria-label="發生軟體" value={f.context.software ?? ''}
+        onChange={e => f.updateContext({software:e.target.value as IssueContext['software']})}>
+        <option value="">未指定</option>
+        {Object.entries(softwareStyle).map(([key, sw]) => <option key={key} value={key}>{sw.label}</option>)}
+      </select>
+    </label>
+    <label>發生版本
+      <input className={cls} placeholder="未知可留白" maxLength={80} value={f.context.affected_version ?? ''}
+        onChange={e => f.updateContext({affected_version:e.target.value})} />
+    </label>
+    <label className="col-span-2">發生情境
+      <input className={cls} maxLength={500} placeholder="例如匯出影像到 PACS 時" value={f.context.scenario ?? ''}
+        onChange={e => f.updateContext({scenario:e.target.value})} />
+    </label>
+    {f.context.article_slug && <div className="col-span-2 flex items-center gap-3 rounded-lg bg-blue-50 p-3">
+      <span className="break-all">參考文章 · {f.context.article_slug}</span>
+      <button className="text-accent ml-auto shrink-0" onClick={() => f.updateContext({article_slug:''})}>移除文章</button>
+    </div>}
+  </div>;
+}
+
+function PlainEditor({
   value,
   onChange,
   minHeight = 160,
@@ -108,17 +148,7 @@ function MdEditor({
             </button>
           );
         })}
-        <div className="ml-auto px-3 py-2 text-[11px] text-text-muted flex items-center gap-2">
-          {['**B**', '_I_', '`code`', '```block```'].map((hint) => (
-            <span
-              key={hint}
-              className="font-mono text-[10px] text-text-muted bg-bg px-1.5 py-px rounded-[3px] cursor-pointer"
-              style={{ border: `1px solid ${T.border}` }}
-            >
-              {hint}
-            </span>
-          ))}
-        </div>
+        <div className="ml-auto"><InsertSteps value={value} onChange={onChange} /></div>
       </div>
       {tab === 'write' ? (
         <textarea
@@ -127,7 +157,7 @@ function MdEditor({
           onChange={(e) => onChange(e.target.value)}
           className="block w-full px-4 py-3.5 border-0 outline-none resize-y font-mono text-[13px] text-text bg-white leading-[1.7]"
           style={{ minHeight }}
-          placeholder={`請描述異常情況...\n\n## 問題描述\n\n## 重現步驟\n1. \n2. \n\n## 預期行為\n\n## 實際行為`}
+          placeholder="請描述異常情況..."
         />
       ) : (
         <div className="px-4 py-3.5 text-[13px] text-text leading-[1.8]" style={{ minHeight }}>
@@ -239,10 +269,13 @@ function CardHeader({
 type FailedUpload = { file: File; reason: string };
 
 function useIssueForm(onDone: (id?: string) => void, resetStep: () => void) {
+  const [context, setContext] = useState<IssueContext>({});
+  const updateContext = (values: IssueContext) => setContext(prev => ({...prev, ...values}));
   const [failed, setFailed] = useState<FailedUpload[]>([]);
   const [title, setTitle] = useState('');
   const [severity, setSeverity] = useState<Severity>('medium');
   const [description, setDescription] = useState('');
+  const hasDescription = !!description.trim() && description.trim() !== steps.trim();
   const { id: initialParam } = useDetail('issue-create');
   const [relatedConfigKey, setRelatedConfigKey] = useState(initialParam ?? '');
   // 從另一個參數開啟草稿時更新位置，保留已填的文字和附件。
@@ -285,11 +318,12 @@ function useIssueForm(onDone: (id?: string) => void, resetStep: () => void) {
   };
 
   const submit = async () => {
-    if (submitting || submittedId || !title.trim() || !description.trim()) return;
+    if (submitting || submittedId || !title.trim() || !hasDescription) return;
     setSubmitting(true);
     setError(null);
     try {
       const issue = await createIssue({
+        ...context,
         title: title.trim(),
         description: description.trim(),
         severity,
@@ -316,6 +350,7 @@ function useIssueForm(onDone: (id?: string) => void, resetStep: () => void) {
 
   const reset = () => {
     resetStep();
+    setContext({});
     setFailed([]);
     setTitle('');
     setSeverity('medium');
@@ -328,11 +363,13 @@ function useIssueForm(onDone: (id?: string) => void, resetStep: () => void) {
   };
 
   return {
+    context, updateContext,
     title,
     setTitle,
     severity,
     setSeverity,
     description,
+    hasDescription,
     setDescription,
     relatedConfigKey,
     setRelatedConfigKey,
@@ -504,6 +541,7 @@ function SubmissionResult({ f, onNav, onLogout, isAdmin, onAdminClick, mobile }:
           <p className="text-sm text-text-sec mb-3">
             可在「異常回報」搜尋編號 <strong className="font-mono text-accent-strong">{f.submittedId?.slice(0, 8)}</strong> 追蹤進度。
           </p>
+          {f.submittedId && <a className="inline-block my-2 text-sm font-semibold text-accent" href={hrefFor('issues', f.submittedId)}>查看此回報 →</a>}
           {f.files.length > 0 && (
             <p role="status" className="text-sm font-semibold">
               附件已上傳 {f.files.length - f.failed.length}/{f.files.length}
@@ -539,7 +577,7 @@ function SubmissionResult({ f, onNav, onLogout, isAdmin, onAdminClick, mobile }:
 }
 
 function IssueCreateDesktop({ f, config, onNav, onCancel, onLogout, isAdmin, onAdminClick }: FormProps) {
-  const submitEnabled = !!(f.title.trim() && f.description.trim()) && !f.submitting;
+  const submitEnabled = !!(f.title.trim() && f.hasDescription) && !f.submitting;
 
   return (
     <div className="w-full h-full flex flex-col bg-bg">
@@ -600,6 +638,7 @@ function IssueCreateDesktop({ f, config, onNav, onCancel, onLogout, isAdmin, onA
                   ))}
                 </div>
               </div>
+              <ReportFields f={f} />
             </div>
           </div>
 
@@ -615,10 +654,11 @@ function IssueCreateDesktop({ f, config, onNav, onCancel, onLogout, isAdmin, onA
               icon={<FileTextIcon width={14} height={14} />}
               title="問題描述"
               required
-              hint="支援 Markdown 格式"
+              hint="純文字"
             />
             <div className="px-5 py-4">
-              <MdEditor value={f.description} onChange={f.setDescription} minHeight={180} />
+              <PlainEditor value={f.description} onChange={f.setDescription} minHeight={180} />
+              {f.description && !f.hasDescription && <p className="text-sm text-red mt-1">請填寫問題描述</p>}
             </div>
           </div>
 
@@ -735,7 +775,7 @@ function IssueCreateMobile({ f, config, step, setStep, onNav, onLogout, isAdmin,
   const descriptionRef = useRef<HTMLTextAreaElement>(null);
   const [invalid, setInvalid] = useState<Step | null>(null);
 
-  const canSubmit = !!(f.title.trim() && f.description.trim()) && !f.submitting;
+  const canSubmit = !!(f.title.trim() && f.hasDescription) && !f.submitting;
   const proceed = () => {
     if (!f.title.trim()) {
       setInvalid(1);
@@ -743,7 +783,7 @@ function IssueCreateMobile({ f, config, step, setStep, onNav, onLogout, isAdmin,
       titleRef.current?.focus();
       return;
     }
-    if (step >= 2 && !f.description.trim()) {
+    if (step >= 2 && !f.hasDescription) {
       setInvalid(2);
       setStep(2);
       descriptionRef.current?.focus();
@@ -859,6 +899,7 @@ function IssueCreateMobile({ f, config, step, setStep, onNav, onLogout, isAdmin,
                 })}
               </div>
             </div>
+            <ReportFields f={f} />
           </>
         )}
 
@@ -871,14 +912,15 @@ function IssueCreateMobile({ f, config, step, setStep, onNav, onLogout, isAdmin,
               ref={descriptionRef}
               maxLength={5000}
               aria-label="問題描述"
-              aria-invalid={invalid === 2 && !f.description.trim()}
+              aria-invalid={invalid === 2 && !f.hasDescription}
               value={f.description}
               onChange={(e) => f.setDescription(e.target.value)}
               className="w-full px-3.5 py-3 rounded-[10px] text-sm font-mono outline-none text-text resize-none leading-[1.7]"
               style={{ border: `1.5px solid ${T.border}`, background: '#fafafa', minHeight: 200 }}
               placeholder={`請描述異常情況...\n\n重現步驟：\n1. \n2. \n\n預期行為：\n\n實際行為：`}
             />
-            {invalid === 2 && !f.description.trim() && <p role="alert" className="text-sm text-red mt-1">請填寫問題描述</p>}
+            <InsertSteps value={f.description} onChange={f.setDescription} />
+            {invalid === 2 && !f.hasDescription && <p role="alert" className="text-sm text-red mt-1">請填寫問題描述</p>}
             <div
               className="mt-2 px-3 py-2.5 bg-bg rounded-lg"
               style={{ border: `1px solid ${T.border}` }}
@@ -1008,7 +1050,16 @@ export default function IssueCreate(props: Props) {
   const [step, setStep] = useState<Step>(1);
   const f = useIssueForm(props.onDone, () => setStep(1));
   const { data: config } = useApi(fetchConfig, []);
-  const dirty = !!(f.title || f.description || f.files.length || f.severity !== 'medium' || step > 1);
+  useEffect(() => {
+    if (!props.source) return;
+    const { article, version, query } = props.source;
+    if (article) f.updateContext({article_slug: article});
+    if (version) f.updateContext({affected_version: version});
+    if (query && !f.title) f.setTitle(query.slice(0, 200));
+    setStep(1);
+    props.onConsumed?.();
+  }, [props.source]);
+  const dirty = !!(Object.values(f.context).some(Boolean) || f.title || f.description || f.files.length || f.severity !== 'medium' || step > 1);
   const keep = f.submitting || (f.submittedId ? f.failed.length > 0 : dirty);
   useEffect(() => { props.onDraft?.(keep); }, [props.onDraft, keep]);
   if (props.visible === false) return null;

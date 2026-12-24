@@ -1,3 +1,4 @@
+import { RequirementIssues } from '../components/IssueLinks';
 import { useRecordDetail } from '../hooks/useHashRoute';
 import { useViewState } from '../hooks/useViewState';
 import MissingDetail from '../components/MissingDetail';
@@ -239,6 +240,7 @@ function RequirementDetail({
           {req.content || '（沒有內容）'}
         </div>
 
+        <RequirementIssues key={req.id} id={req.id} />
         <div className={`grid gap-x-6 gap-y-2 ${dense ? 'grid-cols-1' : 'grid-cols-2'}`}>
           <DetailRow label="需求來源">{req.requester}</DetailRow>
           <DetailRow label="提出日期">{req.submitted_date}</DetailRow>

@@ -1,5 +1,6 @@
+import { IssueWorkflow } from '../components/IssueWorkflow';
 import { ConfigReferences } from '../components/ConfigReferences';
-import { useRecordDetail } from '../hooks/useHashRoute';
+import { hrefFor, useRecordDetail } from '../hooks/useHashRoute';
 import { useViewState } from '../hooks/useViewState';
 import MissingDetail from '../components/MissingDetail';
 import { useEffect, useState, useMemo } from 'react';
@@ -14,7 +15,7 @@ import { Badge } from '../components/Badge';
 import { T, sevStyle, statStyle, type Severity, type IssueStatus } from '../tokens';
 import {
   fetchIssues,
-  updateIssueStatus,
+  auth,
   addIssueComment,
   fetchIssueAttachments,
   deleteIssueAttachment,
@@ -38,7 +39,7 @@ interface Props {
   onAdminClick?: () => void;
 }
 
-type Filter = 'all' | IssueStatus | Severity;
+type Filter = 'all' | IssueStatus;
 type ViewMode = 'card' | 'grid' | 'list';
 
 const VIEWS: { id: ViewMode; label: string }[] = [
@@ -156,6 +157,17 @@ function ViewToggle({
 
 // ── 卡片 ─────────────────────────────────────────────────────────────
 
+function issueLink(issue: Issue, open: () => void) {
+  return {
+    href: hrefFor('issues', issue.id),
+    onClick(e: React.MouseEvent<HTMLAnchorElement>) {
+      if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+      e.preventDefault();
+      open();
+    },
+  };
+}
+
 function IssueCard({
   issue,
   onClick,
@@ -170,9 +182,9 @@ function IssueCard({
 
   if (mobile) {
     return (
-      <div
-        className="hh-issue-tile cursor-pointer"
-        onClick={onClick}
+      <a
+        className="hh-issue-tile cursor-pointer text-inherit no-underline break-words block"
+        {...issueLink(issue, onClick)}
         style={{
           background: T.surface,
           border: `1px solid ${T.border}`,
@@ -198,16 +210,16 @@ function IssueCard({
         </div>
         <div className="text-sm font-semibold text-text mb-1">{issue.title}</div>
         <div className="text-[11px]" style={{ color: T.textMuted }}>
-          {formatDate(issue.updated_at)}
+          負責人　{issue.assignee || '未指派'} · {formatDate(issue.updated_at)}
         </div>
-      </div>
+      </a>
     );
   }
 
   return (
-    <div
-      className="hh-issue-tile cursor-pointer"
-      onClick={onClick}
+    <a
+      className="hh-issue-tile cursor-pointer text-inherit no-underline break-words block"
+      {...issueLink(issue, onClick)}
       style={{
         background: T.surface,
         border: `1px solid ${T.border}`,
@@ -233,13 +245,14 @@ function IssueCard({
         </Badge>
       </div>
       <div className="text-xs flex gap-4 flex-wrap" style={{ color: T.textMuted }}>
+        <span>負責人　{issue.assignee || '未指派'}</span>
         {issue.related_config_key && (
           <span style={{ fontFamily: MONO }}>參數：{issue.related_config_key}</span>
         )}
         <span>建立：{formatDate(issue.created_at)}</span>
         <span>更新：{formatDate(issue.updated_at)}</span>
       </div>
-    </div>
+    </a>
   );
 }
 
@@ -257,9 +270,9 @@ function IssueSquare({
   const sev = sevStyle[issue.severity];
   const stat = statStyle[issue.status];
   return (
-    <div
-      className="hh-issue-tile cursor-pointer flex flex-col"
-      onClick={onClick}
+    <a
+      className="hh-issue-tile cursor-pointer text-inherit no-underline break-words flex flex-col"
+      {...issueLink(issue, onClick)}
       style={{
         background: T.surface,
         border: `1px solid ${T.border}`,
@@ -290,6 +303,7 @@ function IssueSquare({
       >
         {issue.title}
       </div>
+      <span className="text-xs text-text-muted truncate my-1">負責人　{issue.assignee || '未指派'}</span>
       {!mobile && (
         <div
           style={{ fontSize: 12, color: T.textSec, lineHeight: 1.6, marginTop: 6, ...clamp(3) }}
@@ -318,7 +332,7 @@ function IssueSquare({
           {formatDate(issue.updated_at).slice(5)}
         </span>
       </div>
-    </div>
+    </a>
   );
 }
 
@@ -348,10 +362,10 @@ function IssueTable({
           const sev = sevStyle[issue.severity];
           const stat = statStyle[issue.status];
           return (
-            <div
+            <a
               key={issue.id}
-              className="hh-issue-row flex items-center gap-2.5 cursor-pointer"
-              onClick={() => onSelect(issue)}
+              className="hh-issue-row text-inherit no-underline flex items-center gap-2.5 cursor-pointer"
+              {...issueLink(issue, () => onSelect(issue))}
               style={{
                 padding: '11px 12px',
                 borderBottom: i < items.length - 1 ? `1px solid ${T.borderLight}` : 'none',
@@ -374,12 +388,13 @@ function IssueTable({
                 <div className="text-[11px] mt-0.5" style={{ color: T.textMuted }}>
                   <span style={{ fontFamily: MONO }}>{shortId(issue.id)}</span> ·{' '}
                   {formatDate(issue.updated_at)}
+                  <span className="block truncate">負責人　{issue.assignee || '未指派'}</span>
                 </div>
               </div>
               <Badge color={stat.color} bg={stat.bg} border={stat.border}>
                 {stat.label}
               </Badge>
-            </div>
+            </a>
           );
         })}
       </div>
@@ -419,10 +434,10 @@ function IssueTable({
         const sev = sevStyle[issue.severity];
         const stat = statStyle[issue.status];
         return (
-          <div
+          <a
             key={issue.id}
-            className="hh-issue-row grid items-center cursor-pointer"
-            onClick={() => onSelect(issue)}
+            className="hh-issue-row text-inherit no-underline grid items-center cursor-pointer"
+            {...issueLink(issue, () => onSelect(issue))}
             style={{
               gridTemplateColumns: COLS,
               gap: 12,
@@ -443,7 +458,10 @@ function IssueTable({
                   flexShrink: 0,
                 }}
               />
-              <span className="text-[13px] font-semibold text-text truncate">{issue.title}</span>
+              <span className="min-w-0">
+                <span className="block text-[13px] font-semibold text-text truncate">{issue.title}</span>
+                <span className="block text-xs text-text-muted truncate">負責人　{issue.assignee || '未指派'}</span>
+              </span>
             </span>
             <span className="text-[11px] font-semibold" style={{ color: sev.color }}>
               {sev.label}
@@ -454,7 +472,7 @@ function IssueTable({
             <span className="text-[11px]" style={{ color: T.textMuted, fontFamily: MONO }}>
               {formatDate(issue.updated_at)}
             </span>
-          </div>
+          </a>
         );
       })}
     </div>
@@ -594,19 +612,6 @@ function IssueDetail({
   const [err, setErr] = useState<string | null>(null);
   const [comment, setComment] = useState('');
 
-  const changeStatus = async (s: IssueStatus) => {
-    if (s === issue.status) return;
-    setBusy(true);
-    setErr(null);
-    try {
-      onUpdated(await updateIssueStatus(issue.id, s));
-    } catch (e) {
-      setErr(e instanceof ApiError ? e.message : (e as Error).message);
-    } finally {
-      setBusy(false);
-    }
-  };
-
   const submitComment = async () => {
     const t = comment.trim();
     if (!t) return;
@@ -684,38 +689,7 @@ function IssueDetail({
           </div>
         )}
 
-        {/* 更新狀態（manager 以上） */}
-        {canManage && (
-          <div className="mt-4">
-            <div className="text-[11px] font-bold mb-1.5" style={{ color: T.textMuted }}>
-              更新狀態
-            </div>
-            <div className="flex gap-1.5 flex-wrap">
-              {(Object.keys(statStyle) as IssueStatus[]).map((s) => {
-                const st = statStyle[s];
-                const on = issue.status === s;
-                return (
-                  <button
-                    key={s}
-                    onClick={() => changeStatus(s)}
-                    disabled={busy || on}
-                    className="text-xs font-semibold cursor-pointer disabled:cursor-default"
-                    style={{
-                      color: on ? 'white' : st.color,
-                      background: on ? st.color : st.bg,
-                      border: `1px solid ${on ? st.color : st.border}`,
-                      borderRadius: 20,
-                      padding: '4px 12px',
-                      opacity: busy && !on ? 0.6 : 1,
-                    }}
-                  >
-                    {st.label}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        )}
+        <IssueWorkflow issue={issue} onUpdated={onUpdated} canManage={canManage} />
 
         {/* 留言（任何登入者） */}
         <div className="mt-5">
@@ -812,6 +786,8 @@ function IssueCollection({
 export default function Issues({ onNav, onCreate, onLogout, isAdmin, isManager, onAdminClick }: Props) {
   const isMobile = useIsMobile();
   const [filter, setFilter] = useViewState<Filter>('filter', 'all');
+  const [severity, setSeverity] = useViewState<Severity | 'all'>('severity','all');
+  const [scope, setScope] = useViewState<'all' | 'mine' | 'assigned'>('scope','all');
   const [query, setQuery] = useViewState('query', '');
   const [searchOpen, setSearchOpen] = useState(false);
   const [view, setView] = useIssueView(
@@ -836,19 +812,31 @@ export default function Issues({ onNav, onCreate, onLogout, isAdmin, isManager, 
     [issues]
   );
 
-  const filtered = useMemo(() => {
-    const base =
-      filter === 'all'
-        ? issues
-        : issues.filter((i) => i.status === filter || i.severity === filter);
-    const q = query.trim().toLowerCase();
-    if (!q) return base;
-    return base.filter((i) =>
-      [i.title, i.id, i.description, i.related_config_key]
-        .filter(Boolean)
-        .some((s) => s.toLowerCase().includes(q))
-    );
-  }, [issues, filter, query]);
+  const username = auth.getUsername();
+  const base = useMemo(() => issues.filter(i =>
+    (filter === 'all' || i.status === filter) &&
+    (severity === 'all' || i.severity === severity) &&
+    (scope === 'all' || (scope === 'mine' ? i.reporter === username : i.assignee === username && i.status !== 'resolved'))
+  ), [issues, filter, severity, scope, username]);
+  const match = (i: Issue, text: string) => [i.title, i.id, i.description, i.related_config_key,
+    i.assignee, i.reporter, i.software, i.fixed_version, i.affected_version, i.cause, i.resolution, i.scenario,
+  ].some(value => value?.toLowerCase().includes(text.trim().toLowerCase()));
+  const filtered = base.filter(i => match(i, query));
+  const scopeButtons = (
+    <div className={isMobile ? 'flex flex-wrap items-center gap-2 mb-3' : 'flex flex-col items-start gap-1'}>
+      {(['all','mine','assigned'] as const).map((value, idx) =>
+        <button key={value} aria-pressed={scope === value}
+          className="text-xs font-semibold text-text-sec px-2 py-2 rounded-lg aria-pressed:text-accent aria-pressed:bg-blue-50"
+          onClick={() => { setSelected(null); setScope(value); }}>
+          {['所有人','我回報的','待我處理'][idx]}
+        </button>)}
+      {isMobile && <select aria-label="嚴重程度" className="rounded-lg border border-border p-2 text-xs bg-white"
+        value={severity} onChange={e => setSeverity(e.target.value as typeof severity)}>
+        <option value="all">全部程度</option>
+        {Object.entries(sevStyle).map(([k,v]) => <option key={k} value={k}>{v.label}</option>)}
+      </select>}
+    </div>
+  );
 
   /** 狀態更新/留言後，同步詳細頁與列表，避免要重新整理才看得到。 */
   const handleUpdated = () => {
@@ -861,11 +849,7 @@ export default function Issues({ onNav, onCreate, onLogout, isAdmin, isManager, 
   };
 
   const renderResult = {
-    match: (item: Issue, q: string) =>
-      item.title.includes(q) ||
-      item.id.includes(q) ||
-      (item.description ?? '').includes(q) ||
-      (item.related_config_key ?? '').includes(q),
+    match,
     render: (item: Issue, i: number, onClose: () => void) => (
       <IssueCard
         key={`s-${i}`}
@@ -885,7 +869,7 @@ export default function Issues({ onNav, onCreate, onLogout, isAdmin, isManager, 
       hint={
         query
           ? '請嘗試不同的關鍵字。'
-          : filter === 'all'
+          : filter === 'all' && scope === 'all' && severity === 'all'
             ? '可由「+ 新增回報」開始建立。'
             : '此篩選條件下沒有資料。'
       }
@@ -910,7 +894,7 @@ export default function Issues({ onNav, onCreate, onLogout, isAdmin, isManager, 
           open={searchOpen}
           onClose={() => setSearchOpen(false)}
           placeholder="搜尋異常標題、ID、相關參數..."
-          data={issues}
+          data={base}
           renderResult={renderResult}
         />
         {missing && !loading && !error ? missingDetail : selected ? (
@@ -956,6 +940,7 @@ export default function Issues({ onNav, onCreate, onLogout, isAdmin, isManager, 
               })}
             </div>
             <main className="flex-1 overflow-y-auto px-3.5 pt-3 pb-20">
+              {scopeButtons}
               <div className="flex justify-between items-center mb-3 gap-2">
                 <span className="text-[15px] font-bold text-text">異常回報</span>
                 <div className="flex items-center gap-2">
@@ -1033,18 +1018,22 @@ export default function Issues({ onNav, onCreate, onLogout, isAdmin, isManager, 
               { id: 'resolved', label: '已解決' },
             ] as { id: Filter; label: string }[]
           ).map((f) => (
-            <SidebarItem key={f.id} active={filter === f.id} onClick={() => setFilter(f.id)}>
+            <SidebarItem key={f.id} active={filter === f.id} onClick={() => { setSelected(null); setFilter(f.id); }}>
               {f.label}
             </SidebarItem>
           ))}
           <div className="h-px my-3" style={{ background: T.border }} />
+          <SidebarLabel>負責範圍</SidebarLabel>
+          {scopeButtons}
+          <div className="h-px my-3" style={{ background: T.border }} />
           <SidebarLabel>嚴重程度</SidebarLabel>
+          <SidebarItem active={severity === 'all'} onClick={() => {setSelected(null); setSeverity('all');}}>全部程度</SidebarItem>
           {Object.entries(sevStyle).map(([k, v]) => {
-            const isActive = filter === k;
+            const isActive = severity === k;
             return (
               <button
                 key={k}
-                onClick={() => setFilter(k as Severity)}
+                onClick={() => { setSelected(null); setSeverity(k as Severity); }}
                 className="flex items-center gap-2 w-full text-left rounded-[8px] mb-0.5 transition-all duration-150 cursor-pointer"
                 style={{
                   padding: '8px 10px',

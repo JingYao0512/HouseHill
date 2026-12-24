@@ -1,3 +1,4 @@
+import { ReportContext, type ReportSource } from './hooks/useReport';
 import GlobalSearch from './components/GlobalSearch';
 import { useEffect, useRef, useState } from 'react';
 import Login from './pages/Login';
@@ -23,6 +24,7 @@ const EXPIRED_AT_STARTUP = checkSessionExpiry();
 
 export default function App() {
   const [sessionExpired, setSessionExpired] = useState(EXPIRED_AT_STARTUP);
+  const [source, setSource] = useState<ReportSource>();
   const [keepDraft, setKeepDraft] = useState(false);
   const chat = useRef<Msg[]>([]);
   const [loggedIn, setLoggedIn] = useState(!!auth.getToken());
@@ -43,6 +45,7 @@ export default function App() {
         setRole('user');
         setSessionExpired(true);
         chat.current = [];
+        setSource(undefined);
         setKeepDraft(false);
         setLoggedIn(false);
       }),
@@ -67,6 +70,7 @@ export default function App() {
     auth.clear();
     setKeepDraft(false);
     chat.current = [];
+    setSource(undefined);
     setLoggedIn(false);
     setSessionExpired(false);
     setRole('user');
@@ -126,11 +130,11 @@ export default function App() {
     setKeepDraft(false);
     setRoute('issues');
   };
-  return <>
+  return <ReportContext.Provider value={origin => { setSource(origin); setRoute('issue-create'); }}>
     <ViewHistory page={route}>{page()}</ViewHistory>
     {(keepDraft || route === 'issue-create') &&
-      <IssueCreate {...sharedProps} visible={route === 'issue-create'} onDraft={setKeepDraft}
+      <IssueCreate {...sharedProps} source={source} onConsumed={() => setSource(undefined)} visible={route === 'issue-create'} onDraft={setKeepDraft}
         onDone={leaveForm} onCancel={leaveForm} />}
     <GlobalSearch />
-  </>;
+  </ReportContext.Provider>;
 }

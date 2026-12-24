@@ -26,7 +26,9 @@ const sources: Record<Scope, (s: AbortSignal) => Promise<Entry[]>> = {
   })),
   issues: async s => (await fetchIssues({}, s)).map(i => ({
     id: i.id, title: i.title, detail: '#' + i.id.slice(0, 8),
-    fields: { 編號: i.id, 參數: i.related_config_key, 描述: i.description, 留言: i.comments?.map(c => c.text).join(" ") },
+    fields: { 回報者: i.reporter, 負責人: i.assignee, 處理方式: i.resolution, 原因: i.cause,
+      發生情境: i.scenario, 發生版本: i.affected_version, 可驗證版本: i.fixed_version, 軟體: softwareOf(i.software || '')?.label,
+      編號: i.id, 參數: i.related_config_key, 描述: i.description, 留言: i.comments?.map(c => c.text).join(" ") },
   })),
   requirements: async s => (await fetchRequirements({}, s)).map(r => ({
     id: r.id, title: r.content, detail: softwareOf(r.software)?.label || '未指定產品',

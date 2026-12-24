@@ -1,3 +1,4 @@
+import { downloadBlob } from '../download';
 import { useRef, useState } from 'react';
 import { T } from '../tokens';
 import { Badge } from './Badge';
@@ -5,6 +6,7 @@ import { LoadingState, ErrorState } from './States';
 import { useApi } from '../hooks/useApi';
 import {
   fetchConfigInfo,
+  exportConfig,
   previewConfigUpload,
   replaceConfig,
   type ConfigInfo,
@@ -70,6 +72,7 @@ function CurrentConfigCard({ info }: { info: ConfigInfo }) {
   const s = SOURCE[info.source];
   const rows: [string, string][] = [
     ['檔案', info.filename],
+    ['適用版本', info.product_version || '未註明'],
     ['更新時間', formatTime(info.updated_at) || '—'],
     ['更新者', info.updated_by || '—'],
     ['內容', `${info.sheets.length} 個分頁、${info.total_items} 個參數`],
@@ -99,12 +102,15 @@ function CurrentConfigCard({ info }: { info: ConfigInfo }) {
 }
 
 function PreviewCard({
+  version, onVersion,
   preview,
   saving,
   onConfirm,
   onCancel,
 }: {
   preview: ConfigPreview;
+  version: string;
+  onVersion: (value: string) => void;
   saving: boolean;
   onConfirm: () => void;
   onCancel: () => void;
@@ -126,6 +132,9 @@ function PreviewCard({
         <StatTile label="內容變更" value={d.changed} color={T.accent} />
       </div>
 
+      {preview.using_fallback && <Notice tone="warn">
+        雲端設定檔已損壞。這次差異比較、匯出與回復都使用部署內建檔。確認後會以新檔取代損壞的雲端檔案。
+      </Notice>}
       {preview.references_checked === false && <Notice tone="warn">無法讀取知識庫，尚未核對引用。</Notice>}
       {!!preview.reference_warnings?.length && <Notice tone="warn">
         <strong>新設定檔中有 {preview.reference_warnings.length} 處文章引用需確認</strong>
@@ -152,8 +161,14 @@ function PreviewCard({
       <div className="text-[12px] font-semibold text-text-sec mt-3">新檔案的分頁</div>
       <SheetChips sheets={preview.sheets} />
 
+      <label className="block text-xs text-text-sec font-semibold mt-4">
+        適用版本
+        <input className="block w-full bg-white border border-border rounded-lg p-2 mt-1 text-sm"
+          placeholder="例如 v1.8.3.6，未確認請留白" value={version} maxLength={80} disabled={saving}
+          onChange={e => onVersion(e.target.value)} />
+      </label>
       <div className="flex gap-2 mt-4 flex-wrap">
-        <PrimaryButton onClick={onConfirm} disabled={saving}>
+        <PrimaryButton onClick={onConfirm} disabled={saving || !preview.revision}>
           {saving ? '更新中…' : '確認取代目前設定'}
         </PrimaryButton>
         <SecondaryButton onClick={onCancel} disabled={saving}>
@@ -169,13 +184,23 @@ export default function ConfigUploadPanel() {
   const info = useApi<ConfigInfo>((signal) => fetchConfigInfo(signal), []);
   const [file, setFile] = useState<File | null>(null);
   const [preview, setPreview] = useState<ConfigPreview | null>(null);
-  const [busy, setBusy] = useState<'preview' | 'save' | null>(null);
+  const [busy, setBusy] = useState<'preview' | 'save' | 'export' | null>(null);
+  const [version, setVersion] = useState('');
+  const [previous, setPrevious] = useState<{ file: File; version: string }>();
+  const download = async () => {
+    setBusy('export');
+    setError(null);
+    try { downloadBlob(await exportConfig(), 'XRESTAConfig.xlsx'); }
+    catch (e) { setError(errMsg(e)); }
+    finally { setBusy(null); }
+  };
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState<ConfigInfo | null>(null);
   // 連續換檔時只採用最後一次請求的結果
   const seq = useRef(0);
 
-  const pick = async (f: File) => {
+  const pick = async (f: File, restoreVersion = '') => {
+    setVersion(restoreVersion);
     const id = ++seq.current;
     setFile(f);
     setPreview(null);
@@ -204,12 +229,15 @@ export default function ConfigUploadPanel() {
   };
 
   const confirm = async () => {
-    if (!file) return;
+    if (!file || !preview || busy) return;
     const id = ++seq.current;
     setBusy('save');
     setError(null);
     try {
-      const res = await replaceConfig(file);
+      const old = await exportConfig(preview.revision);
+      if (id !== seq.current) return;
+      const res = await replaceConfig(file, preview.revision, version);
+      setPrevious({file: old, version: preview.product_version ?? ''});
       if (id !== seq.current) return;
       setSaved(res);
       setFile(null);
@@ -233,6 +261,20 @@ export default function ConfigUploadPanel() {
       {info.error && <ErrorState message={info.error} onRetry={info.reload} />}
       {info.data && <CurrentConfigCard info={info.data} />}
 
+      <div className="flex gap-3 flex-wrap text-sm mb-2">
+        <SecondaryButton onClick={download} disabled={!!busy}>
+          {busy === 'export' ? '匯出中…' : '匯出目前設定'}
+        </SecondaryButton>
+        {previous && <>
+          <SecondaryButton disabled={!!busy} onClick={() => downloadBlob(previous.file, 'XRESTAConfig-previous.xlsx')}>
+            匯出上一版
+          </SecondaryButton>
+          <SecondaryButton disabled={!!busy} onClick={() => pick(previous.file,previous.version)}>
+            預覽回復上一版
+          </SecondaryButton>
+        </>}
+      </div>
+      <p className="text-xs text-text-sec mb-3">上一版只在本次操作期間保留，離開此面板前請匯出需要留存的檔案。</p>
       {saved && (
         <Notice tone="success">
           設定已更新為「{saved.filename}」：{saved.sheets.length} 個分頁、{saved.total_items} 個參數。
@@ -245,21 +287,23 @@ export default function ConfigUploadPanel() {
       <div className="mt-4">
         <XlsxDropZone
           file={file}
-          disabled={busy === 'save'}
+          disabled={!!busy}
           onPick={pick}
           hint="每個分頁：A 欄 Key、B 說明、C 屬性、D 選項、E 預設值、F 可介面設定；[區段] 列為分組標題"
         />
       </div>
       {error && <Notice tone="error">{error}</Notice>}
       {busy === 'preview' && <LoadingState label="解析檔案、比對差異中…" />}
-      {preview && file && (
+      {preview && file && (<>
+        {!preview.revision && <Notice tone="warn">目前伺服器無法核對版本，請更新後再取代。</Notice>}
         <PreviewCard
           preview={preview}
-          saving={busy === 'save'}
+          saving={!!busy}
+          version={version} onVersion={setVersion}
           onConfirm={confirm}
           onCancel={cancel}
         />
-      )}
+      </>)}
     </div>
   );
 }

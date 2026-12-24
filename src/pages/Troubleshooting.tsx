@@ -1,3 +1,4 @@
+import { useReport } from '../hooks/useReport';
 import { relatedTerms } from '../search';
 import { ConfigReferences } from '../components/ConfigReferences';
 import { useDetail } from '../hooks/useHashRoute';
@@ -43,6 +44,7 @@ function ArticleDetailView({
   dense?: boolean;
   canEdit?: boolean;
 }) {
+  const report = useReport();
   const { data: article, loading, error, reload } = useApi<ArticleFull>(
     (signal) => fetchArticle(slug, signal),
     [slug]
@@ -130,6 +132,7 @@ function ArticleDetailView({
               onChanged={reload}
               dense={dense}
             />
+            <button className="mt-5 font-semibold text-sm text-accent" onClick={() => report({ article: slug })}>仍未解決，建立回報 →</button>
           </div>
         </div>
       )}

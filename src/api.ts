@@ -214,6 +214,7 @@ export interface SheetCount {
 }
 
 export interface ConfigInfo {
+  product_version?: string;
   source: ConfigSource;
   storage: 'gcs' | 'local';
   filename: string;
@@ -236,6 +237,9 @@ export interface ConfigDiff {
 }
 
 export interface ConfigPreview {
+  using_fallback?: boolean;
+  revision: string;
+  product_version?: string;
   references_checked?: boolean;
   reference_warnings?: { slug: string; title: string; key: string; matches: number }[];
   filename: string;
@@ -251,13 +255,28 @@ export const fetchConfigInfo = (signal?: AbortSignal) =>
 export const previewConfigUpload = (file: File) =>
   sendForm<ConfigPreview>('POST', '/api/config/preview', fileForm(file));
 
-export const replaceConfig = (file: File) =>
-  sendForm<ConfigInfo>('PUT', '/api/config', fileForm(file));
+export const replaceConfig = (file: File, revision: string, version: string) => {
+  const data = fileForm(file);
+  data.append('revision', revision);
+  data.append('product_version', version.trim());
+  return sendForm<ConfigInfo>('PUT', '/api/config', data);
+};
+
+export async function exportConfig(revision?: string) {
+  const path = '/api/config/export' + (revision ? '?revision=' + encodeURIComponent(revision) : '');
+  const token = auth.getToken();
+  const res = await fetch(API_BASE + path, { headers: token ? {Authorization: 'Bearer ' + token} : {} });
+  if (!res.ok) {
+    handleUnauthorized(res.status, path, !!token);
+    throw new ApiError(res.status, res.status === 409 ? '設定已變更，請重新預覽後再取代。' : '無法匯出目前設定，尚未取代任何內容。');
+  }
+  return new File([await res.arrayBuffer()], 'XRESTAConfig.xlsx', {type: res.headers.get('Content-Type') ?? ''});
+}
 
 // 設定指引的分頁排序：所有登入者可讀；只有 admin 可改。
 // 回傳的永遠是目前活頁簿的完整分頁清單（已排序者在前，新分頁接在後）。
 export const fetchConfigSheetOrder = (signal?: AbortSignal) =>
-  api.get<{ sheet_order: string[] }>('/api/config/sheet-order', signal);
+  api.get<{ sheet_order: string[]; product_version?: string }>('/api/config/sheet-order', signal);
 
 export const saveConfigSheetOrder = (sheet_order: string[]) =>
   api.put<{ sheet_order: string[] }>('/api/config/sheet-order', { sheet_order });
@@ -272,7 +291,23 @@ export interface IssueComment {
   created_at: string;
 }
 
-export interface Issue {
+export interface IssueContext {
+  software?: RequirementSoftware | '';
+  affected_version?: string;
+  scenario?: string;
+  article_slug?: string;
+}
+export interface IssueHandling {
+  assignee?: string;
+  cause?: string;
+  resolution?: string;
+  fixed_version?: string;
+  requirement_id?: string;
+}
+export interface Issue extends IssueContext, IssueHandling {
+  reporter?: string;
+  history?: { actor: string; at: string; fields: string[]; status?: IssueStatus;
+    assignee?: string; fixed_version?: string; reason?: string }[];
   id: string;
   title: string;
   description: string;
@@ -293,11 +328,13 @@ export interface IssueStats {
 }
 
 export const fetchIssues = (
-  params: { q?: string; severity?: string; status?: string } = {},
+  params: { q?: string; severity?: string; status?: string; fixed_version?: string; requirement_id?: string } = {},
   signal?: AbortSignal
 ) => {
   const search = new URLSearchParams();
   if (params.q) search.set('q', params.q);
+  if (params.fixed_version) search.set('fixed_version', params.fixed_version);
+  if (params.requirement_id) search.set('requirement_id', params.requirement_id);
   if (params.severity) search.set('severity', params.severity);
   if (params.status) search.set('status', params.status);
   const qs = search.toString();
@@ -307,14 +344,17 @@ export const fetchIssues = (
 export const fetchIssueStats = (signal?: AbortSignal) =>
   api.get<IssueStats>('/api/issues/stats', signal);
 
-export const createIssue = (data: {
+export const createIssue = (data: IssueContext & {
   title: string;
   description: string;
   severity: Severity;
   related_config_key?: string;
 }) => api.post<Issue>('/api/issues', data);
 
-export const updateIssue = (id: string, data: Partial<Pick<Issue, 'title' | 'description' | 'severity' | 'status' | 'related_config_key'>>) =>
+export const issueAssignees = (signal?: AbortSignal) => api.get<string[]>('/api/issues/assignees', signal);
+export const reopenIssue = (id: string, reason: string) => api.post<Issue>(`/api/issues/${id}/reopen`, { reason });
+
+export const updateIssue = (id: string, data: IssueHandling & Partial<Pick<Issue, 'title' | 'description' | 'severity' | 'status' | 'related_config_key'>>) =>
   api.patch<Issue>(`/api/issues/${id}`, data);
 
 /** 更新狀態需 manager 以上（後端 @manager_required）。 */
@@ -596,7 +636,13 @@ export interface ReleaseNotes {
   fix: string[];
 }
 
+export type IssueLink = Pick<Issue, 'id' | 'title' | 'status'>;
+export const fetchRequirementIssues = (id: string, signal?: AbortSignal) =>
+  api.get<IssueLink[]>(`/api/issues?summary=1&requirement_id=${encodeURIComponent(id)}`, signal);
+
 export interface ReleaseVersionListItem {
+  issues?: IssueLink[];
+  links_unavailable?: boolean;
   version: string;
   slug: string;
   date: string;
@@ -609,8 +655,8 @@ export interface ReleaseVersionFull extends ReleaseVersionListItem {
   html_body: string;
 }
 
-export const fetchVersions = (signal?: AbortSignal) =>
-  api.get<ReleaseVersionListItem[]>('/api/release-notes', signal);
+export const fetchVersions = (signal?: AbortSignal, links = false) =>
+  api.get<ReleaseVersionListItem[]>(links ? '/api/release-notes?links=1' : '/api/release-notes', signal);
 
 export const fetchVersion = (slug: string, signal?: AbortSignal) =>
   api.get<ReleaseVersionFull>(`/api/release-notes/${slug}`, signal);
@@ -656,10 +702,13 @@ export async function askAssistantApi(
 
 // 更新紀錄編輯（admin only）：整份 Markdown 讀取與覆寫。
 export const fetchReleaseNoteRaw = (signal?: AbortSignal) =>
-  api.get<{ content: string }>('/api/release-notes/raw', signal);
+  api.get<{ content: string; revision: string }>('/api/release-notes/raw', signal);
 
-export const saveReleaseNote = (content: string) =>
-  api.put<{ ok: true }>('/api/release-notes', { content });
+export const previewReleaseNote = (content: string, revision: string) =>
+  api.post<{diff: string}>('/api/release-notes/preview', {content, revision});
+
+export const saveReleaseNote = (content: string, revision: string) =>
+  api.put<{ ok: true; revision: string }>('/api/release-notes', { content, revision });
 
 export interface UserInfo {
   username: string;
