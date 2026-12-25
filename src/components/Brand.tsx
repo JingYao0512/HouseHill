@@ -1,6 +1,7 @@
+import { SHOW_ASSISTANT } from '../hooks/useHashRoute';
 import type { PageId } from '../types';
 
-export const sections = [
+const allSections = [
   { id: 'config', label: '設定指引', short: '設定' },
   { id: 'issues', label: '異常回報', short: '回報' },
   { id: 'requirements', label: '需求管理', short: '需求' },
@@ -8,6 +9,8 @@ export const sections = [
   { id: 'release-notes', label: '更新紀錄', short: '更新' },
   { id: 'assistant', label: '客服小幫手', short: '客服' },
 ] as const satisfies readonly { id: PageId; label: string; short: string }[];
+
+export const sections = allSections.filter(({ id }) => SHOW_ASSISTANT || id !== 'assistant');
 
 export function Brand({className = ''}: {className?: string}) {
   return <div className={'flex items-center gap-2 shrink-0 text-primary ' + className}>

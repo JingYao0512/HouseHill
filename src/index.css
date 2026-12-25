@@ -415,7 +415,7 @@
 .hh-tool { @apply rounded-lg p-2 shrink-0 hover:bg-accent-bg; font-size: 13px; }
 .hh-local-filter { @apply min-w-0 rounded-lg bg-bg px-2.5 py-2 text-[13px] font-normal focus-within:ring-2 focus-within:ring-accent; width: clamp(132px, 12vw, 200px); }
 .hh-mobile-nav {
-  @apply grid grid-cols-6 border-t border-border bg-white z-20 shrink-0;
+  @apply grid grid-flow-col auto-cols-fr border-t border-border bg-white z-20 shrink-0;
   padding-bottom: env(safe-area-inset-bottom);
 }
 .hh-mobile-nav button { @apply flex flex-col items-center gap-1 text-xs py-2.5 font-semibold text-text-muted; }

@@ -10,6 +10,9 @@ import type { AppRoute } from '../types';
  * 不額外引入 react-router 相依。
  */
 
+/** 客服小幫手暫時隱藏。改成 true 就會恢復選單項目與 #/assistant。 */
+export const SHOW_ASSISTANT: boolean = false;
+
 export const ROUTES: readonly AppRoute[] = [
   'login',
   'config',
@@ -18,9 +21,9 @@ export const ROUTES: readonly AppRoute[] = [
   'requirements',
   'troubleshooting',
   'release-notes',
-  'assistant',
+  ...(SHOW_ASSISTANT ? (['assistant'] as const) : []),
   'admin',
-] as const;
+];
 
 const isRoute = (v: string): v is AppRoute => (ROUTES as readonly string[]).includes(v);
 
@@ -61,10 +64,11 @@ export function navigate(page: AppRoute, id?: string | null, replace = false) {
 }
 
 export function useHashRoute(fallback: AppRoute): [AppRoute, typeof navigate] {
-  const route = useSyncExternalStore(subscribe, routeFromHash) ?? fallback;
+  const known = useSyncExternalStore(subscribe, routeFromHash);
+  const route = known ?? fallback;
   useEffect(() => {
-    if (!routeFromHash()) navigate(route, null, true);
-  }, [route]);
+    if (!known) navigate(route, null, true);
+  }, [known, route]);
   return [route, navigate];
 }
 
