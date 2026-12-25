@@ -51,7 +51,14 @@ export const auth = {
 };
 
 export class ApiError extends Error {
-  constructor(public status: number, message: string) {
+  constructor(
+    public status: number,
+    message: string,
+    /** 後端錯誤代碼（目前只有 AI 端點提供） */
+    public code = '',
+    /** 429／503 建議的等待秒數；未提供為 0 */
+    public retryAfter = 0
+  ) {
     super(message);
   }
 }
@@ -134,11 +141,13 @@ async function request<T>(
 
   if (!res.ok) {
     handleUnauthorized(res.status, path, !!token);
-    const msg =
-      (payload && typeof payload === 'object' && 'error' in payload
-        ? (payload as { error?: string }).error
-        : null) || `${method} ${path} failed (${res.status})`;
-    throw new ApiError(res.status, msg);
+    const detail = (payload && typeof payload === 'object' ? payload : {}) as { error?: string; code?: string };
+    throw new ApiError(
+      res.status,
+      detail.error || `${method} ${path} failed (${res.status})`,
+      detail.code,
+      Number(res.headers.get('Retry-After')) || 0
+    );
   }
 
   return payload as T;
@@ -147,7 +156,7 @@ async function request<T>(
 export const api = {
   base: API_BASE,
   get: <T>(path: string, signal?: AbortSignal) => request<T>('GET', path, undefined, signal),
-  post: <T>(path: string, body?: unknown) => request<T>('POST', path, body),
+  post: <T>(path: string, body?: unknown, signal?: AbortSignal) => request<T>('POST', path, body, signal),
   patch: <T>(path: string, body?: unknown) => request<T>('PATCH', path, body),
   put: <T>(path: string, body?: unknown) => request<T>('PUT', path, body),
   del: <T>(path: string) => request<T>('DELETE', path),
@@ -490,14 +499,106 @@ export const fetchRequirements = (
 export const fetchRequirementStats = (signal?: AbortSignal) =>
   api.get<RequirementStats>('/api/requirements/stats', signal);
 
-export const createRequirement = (data: RequirementInput) =>
-  api.post<Requirement>('/api/requirements', data);
+export const fetchRequirement = (id: string, signal?: AbortSignal) =>
+  api.get<Requirement>(`/api/requirements/${encodeURIComponent(id)}`, signal);
+
+/** 提單方式與耗時只供試行統計，放在查詢參數，不混入需求內容 */
+export const createRequirement = (data: RequirementInput, trial: { entry: RequirementEntry; seconds: number }) =>
+  api.post<Requirement>(`/api/requirements?entry=${trial.entry}&seconds=${trial.seconds}`, data);
 
 export const updateRequirement = (id: string, data: RequirementInput) =>
   api.patch<Requirement>(`/api/requirements/${id}`, data);
 
 export const deleteRequirement = (id: string) =>
   api.del<void>(`/api/requirements/${id}`);
+
+// ── 試行指標（manager+）─────────────────────────────────────────────
+
+export type RequirementEntry = 'ai' | 'manual';
+
+export interface RequirementTrial {
+  entry: RequirementEntry;
+  seconds: number;
+  /** 是否需要回問提出者；null＝尚未標記 */
+  follow_up: boolean | null;
+}
+
+export interface RequirementTrialGroup {
+  count: number;
+  median_seconds: number | null;
+  /** 已標記是否需要回問的筆數 */
+  reviewed: number;
+  follow_up: number;
+}
+
+export type RequirementTrialStats =
+  Record<RequirementEntry, RequirementTrialGroup> & { target_seconds: number; limit: number };
+
+export const fetchRequirementTrial = (id: string, signal?: AbortSignal) =>
+  api.get<{ trial: RequirementTrial | null }>(`/api/requirements/${encodeURIComponent(id)}/trial`, signal);
+
+export const setRequirementFollowUp = (id: string, follow_up: boolean | null) =>
+  api.patch<{ trial: RequirementTrial }>(`/api/requirements/${encodeURIComponent(id)}/trial`, { follow_up });
+
+export const fetchRequirementTrialStats = (signal?: AbortSignal) =>
+  api.get<RequirementTrialStats>('/api/requirements/trial-stats', signal);
+
+// ── AI 智慧建立 ──────────────────────────────────────────────────────
+// 只產生草稿與相似提醒；正式建立仍走 createRequirement。傳出的文字須先經 prepareForAi() 遮罩。
+
+export interface AiConfig {
+  enabled: boolean;
+  max_input_chars: number;
+  /** 本機示範模式：草稿由固定規則整理，不是 AI，文字也不會外送 */
+  demo?: boolean;
+}
+
+export interface AiAnswer {
+  question: string;
+  answer: string;
+}
+
+export interface AiDraft {
+  title: string;
+  content: string;
+  software: RequirementSoftware | '';
+  region: RequirementRegion | '';
+  desired_date: string;
+  priority: RequirementPriority;
+}
+
+export interface AiDraftResponse {
+  request_id: string;
+  draft: AiDraft;
+  questions: { question: string; options: string[] }[];
+  /** 急迫性的原文依據；空字串＝原文沒有明示，採系統預設 */
+  priority_reason: string;
+}
+
+export interface SimilarRequirement {
+  id: string;
+  title: string;
+  software: RequirementSoftware | '';
+  status: RequirementStatus;
+  /** 0–1 */
+  score: number;
+  matched_by: 'title' | 'content';
+}
+
+export type AiAction = 'generate' | 'refine' | 'regenerate';
+
+export const fetchAiConfig = (signal?: AbortSignal) =>
+  api.get<AiConfig>('/api/requirements/ai/config', signal);
+
+export const draftRequirement = (
+  data: { action: AiAction; text: string; answers: AiAnswer[] },
+  signal?: AbortSignal
+) => api.post<AiDraftResponse>('/api/requirements/ai/draft', data, signal);
+
+export const findSimilarRequirements = (
+  data: Pick<AiDraft, 'title' | 'content' | 'software'>,
+  signal?: AbortSignal
+) => api.post<{ items: SimilarRequirement[] }>('/api/requirements/ai/similar', data, signal);
 
 // ── 需求 Excel 匯入（admin）─────────────────────────────────────────
 // 只新增、不修改或刪除既有需求。疑似重複的列需明確勾選（include）才會匯入。
