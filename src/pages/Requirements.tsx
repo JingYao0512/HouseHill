@@ -30,6 +30,7 @@ import {
   fetchRequirements,
   deleteRequirement,
   fetchAiConfig,
+  personLabel,
   requirementPreview,
   requirementTitle,
   type AiConfig,
@@ -304,10 +305,10 @@ function RequirementDetail({
           <DetailRow label="開發編號">{req.dev_id}</DetailRow>
         </div>
         <div
-          className="mt-4 pt-3 flex gap-4 text-[11px] text-text-muted"
+          className="mt-4 pt-3 flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-text-muted"
           style={{ borderTop: `1px solid ${T.borderLight}` }}
         >
-          {req.created_by && <span>提出者：{req.created_by}</span>}
+          {req.created_by && <span className="break-words min-w-0">提出者：{personLabel(req.created_by, req.created_by_name)}</span>}
           <span>建立：{formatDate(req.created_at)}</span>
           <span>更新：{formatDate(req.updated_at)}</span>
         </div>

@@ -4,7 +4,9 @@ import { useState, useRef, useEffect } from 'react';
 import type { PageId } from '../types';
 import { SearchIcon } from './icons';
 import { auth } from '../api';
+import { useNickname } from '../hooks/useNickname';
 import { roleStyle } from '../tokens';
+import NicknameDialog from './NicknameDialog';
 
 interface NavHeaderProps {
   active: PageId;
@@ -28,8 +30,11 @@ function AvatarMenu({
   mobile?: boolean;
 }) {
   const [open, setOpen] = useState(false);
+  const [naming, setNaming] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
+  const avatar = useRef<HTMLButtonElement>(null);
   const username = auth.getUsername() ?? 'user';
+  const nickname = useNickname();
   const roleLabel = roleStyle[auth.getRole()].label;
 
   useEffect(() => {
@@ -44,12 +49,13 @@ function AvatarMenu({
   return (
     <div className="relative" ref={ref}>
       <button
+        ref={avatar}
         onClick={() => setOpen((v) => !v)}
         aria-label="帳號選單"
         aria-expanded={open}
         className={`rounded-full bg-[#dfebff] text-accent-strong font-bold text-sm grid place-items-center ${mobile ? 'size-9' : 'size-[34px]'}`}
       >
-        {username[0]?.toUpperCase() ?? 'U'}
+        {[...(nickname || username)][0].toUpperCase()}
       </button>
       {open && (
         <div
@@ -63,9 +69,20 @@ function AvatarMenu({
             className="px-3.5 py-2.5"
             style={{ borderBottom: '1px solid #f1f5f9' }}
           >
-            <div className="text-[13px] font-semibold text-text break-all">{username}</div>
+            <div className="text-[13px] font-semibold text-text break-words">{nickname || username}</div>
+            {nickname && <div className="text-[11px] text-text-sec break-all">帳號 {username}</div>}
             <div className="text-[11px] text-text-muted">{roleLabel}</div>
           </div>
+          <button
+            onClick={() => {
+              avatar.current?.focus(); // 選單項目會消失；視窗關閉後焦點回到頭像
+              setOpen(false);
+              setNaming(true);
+            }}
+            className="block w-full text-left px-3.5 py-2.5 text-[13px] text-text hover:bg-[#f1f5f9] cursor-pointer border-0 bg-transparent"
+          >
+            {nickname ? '修改暱稱' : '設定暱稱'}
+          </button>
           {isAdmin && onAdminClick && (
             <button
               onClick={() => {
@@ -90,6 +107,7 @@ function AvatarMenu({
           )}
         </div>
       )}
+      {naming && <NicknameDialog onClose={() => setNaming(false)} />}
     </div>
   );
 }
@@ -103,6 +121,7 @@ export function NavHeader({
   onAdminClick,
   mobile = false,
 }: NavHeaderProps) {
+  const nickname = useNickname();
   return (
     <header className="hh-header">
       <Brand className="text-[18px] min-[940px]:text-xl" />
@@ -139,7 +158,7 @@ export function NavHeader({
         <div className="flex gap-2.5 items-center pl-2 sm:pl-3 sm:border-l border-border shrink-0">
           <AvatarMenu {...{isAdmin, onAdminClick, onLogout, mobile}} />
           <div className="hidden min-[1350px]:block max-w-20">
-            <div className="text-[13px] truncate font-semibold text-text">{auth.getUsername() ?? 'user'}</div>
+            <div className="text-[13px] truncate font-semibold text-text">{nickname || (auth.getUsername() ?? 'user')}</div>
             <div className="text-xs text-text-muted">{roleStyle[auth.getRole()].label}</div>
           </div>
         </div>

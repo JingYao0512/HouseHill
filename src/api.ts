@@ -15,12 +15,25 @@ const API_BASE: string =
 const TOKEN_KEY = 'summit_token';
 const USERNAME_KEY = 'summit_username';
 const ROLE_KEY = 'summit_role';
+const NICKNAME_KEY = 'summit_nickname';
 
 export type Role = 'user' | 'manager' | 'admin';
 
 function readRole(): Role {
   const r = localStorage.getItem(ROLE_KEY);
   return r === 'admin' || r === 'manager' || r === 'user' ? r : 'user';
+}
+
+const nicknameListeners = new Set<() => void>();
+
+/** 訂閱自己的暱稱變更（含其他分頁）；回傳取消訂閱的函式。 */
+export function onNicknameChange(fn: () => void): () => void {
+  nicknameListeners.add(fn);
+  window.addEventListener('storage', fn);
+  return () => {
+    nicknameListeners.delete(fn);
+    window.removeEventListener('storage', fn);
+  };
 }
 
 export const auth = {
@@ -30,16 +43,26 @@ export const auth = {
   getUsername(): string | null {
     return localStorage.getItem(USERNAME_KEY);
   },
+  /** 沒有設定時為空字串 */
+  getNickname(): string {
+    return localStorage.getItem(NICKNAME_KEY) ?? '';
+  },
+  setNickname(nickname = '') {
+    localStorage.setItem(NICKNAME_KEY, nickname);
+    nicknameListeners.forEach((fn) => fn());
+  },
   getRole: readRole,
-  set(token: string, username: string, role: Role = 'user') {
+  set(token: string, username: string, role: Role = 'user', nickname = '') {
     localStorage.setItem(TOKEN_KEY, token);
     localStorage.setItem(USERNAME_KEY, username);
     localStorage.setItem(ROLE_KEY, role);
+    auth.setNickname(nickname);
   },
   clear() {
     localStorage.removeItem(TOKEN_KEY);
     localStorage.removeItem(USERNAME_KEY);
     localStorage.removeItem(ROLE_KEY);
+    localStorage.removeItem(NICKNAME_KEY);
   },
   // admin = 管理員（帳號管理）；manager = 開發者（含 admin），可編輯內容。
   isAdmin(): boolean {
@@ -191,10 +214,29 @@ export interface LoginResponse {
   token: string;
   username: string;
   role: Role;
+  nickname?: string;
 }
 
 export const login = (username: string, password: string) =>
   api.post<LoginResponse>('/api/auth/login', { username, password });
+
+/** 與後端 auth.MAX_NICKNAME_LEN 一致 */
+export const MAX_NICKNAME = 20;
+
+/** 重新讀取自己的暱稱（可能在其他裝置改過）；讀不到就沿用原本的 */
+export async function refreshNickname(): Promise<void> {
+  const token = auth.getToken();
+  const me = await api.get<{ nickname?: string }>('/api/auth/me').catch(() => null);
+  // 等待期間可能已登出或換了帳號
+  if (me && auth.getToken() === token) auth.setNickname(me.nickname);
+}
+
+/** 儲存自己的暱稱；空字串代表不使用暱稱 */
+export async function updateNickname(nickname: string): Promise<void> {
+  const token = auth.getToken();
+  const saved = await api.patch<{ nickname: string }>('/api/auth/me', { nickname });
+  if (auth.getToken() === token) auth.setNickname(saved.nickname);
+}
 
 export interface ConfigItem {
   section: string;
@@ -452,6 +494,8 @@ export interface Requirement {
   desired_date?: string;
   /** 建立者帳號（後端寫入，不可修改） */
   created_by?: string;
+  /** 建立者當時的暱稱（同上）；沒有設定時為空字串，舊資料沒有此欄 */
+  created_by_name?: string;
   /** 匯入來源標記（由匯入寫入，UI 不顯示、不可修改） */
   source_file?: string;
   imported_at?: string;
@@ -477,10 +521,13 @@ export interface RequirementStats {
   recent: Requirement[];
 }
 
+/** 暱稱可以重複或取得像別人，因此一律連同帳號顯示 */
+export const personLabel = (username: string, nickname = '') => nickname ? `${nickname}（${username}）` : username;
+
 export type RequirementInput = Partial<
   Omit<
     Requirement,
-    'id' | 'created_at' | 'updated_at' | 'source_file' | 'imported_at' | 'created_by'
+    'id' | 'created_at' | 'updated_at' | 'source_file' | 'imported_at' | 'created_by' | 'created_by_name'
   >
 >;
 
@@ -829,6 +876,7 @@ export const saveReleaseNote = (content: string, revision: string) =>
 export interface UserInfo {
   username: string;
   role: Role;
+  nickname?: string;
 }
 
 export const fetchUsers = (signal?: AbortSignal) =>
@@ -865,15 +913,21 @@ export const fetchLogins = (failed: boolean, before = '', signal?: AbortSignal) 
 export interface AiAccess {
   /** AI 目前是否啟用；未啟用時仍可先設定權限 */
   available: boolean;
+  /** user 是沒有另外設定時，每個帳號每天的次數 */
   limits: { user: number; site: number } | null;
+  /** 每個帳號每天最多能設到幾次 */
+  max_daily_limit: number;
   site_used: number;
-  users: { username: string; role: Role; allowed: boolean; used: number }[];
+  users: { username: string; role: Role; allowed: boolean; daily_limit: number; used: number }[];
 }
 
 export const fetchAiAccess = (signal?: AbortSignal) => api.get<AiAccess>('/api/users/ai', signal);
 
-export const setAiAccess = (username: string, allowed: boolean) =>
-  api.patch<{ username: string; allowed: boolean }>(`/api/users/${encodeURIComponent(username)}/ai`, { allowed });
+/** 只送出要改的欄位，其他設定不變 */
+export type AiAccessChange = { allowed?: boolean; daily_limit?: number };
+
+export const setAiAccess = (username: string, change: AiAccessChange) =>
+  api.patch<{ username: string } & AiAccessChange>(`/api/users/${encodeURIComponent(username)}/ai`, change);
 
 // ── 帳號申請 ─────────────────────────────────────────────────────────
 

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { fetchAiAccess, fetchLogins, setAiAccess, type AiAccess, type LoginEvent } from '../api';
+import { fetchAiAccess, fetchLogins, setAiAccess, type AiAccess, type AiAccessChange, type LoginEvent } from '../api';
 import { useApi } from '../hooks/useApi';
 import { T, roleStyle } from '../tokens';
 import { Card, Notice, PanelHeader, SecondaryButton, errMsg, formatTime } from './AdminUploadParts';
@@ -115,25 +115,69 @@ function LoginEvents({ failedView }: { failedView: boolean }) {
   );
 }
 
-/** 後台：決定哪些帳號能使用 AI 智慧建立，並查看今天的用量 */
+/** 每天次數的輸入欄：按 Enter 或離開欄位時儲存；沒有存成功就還原 */
+function DailyLimit({ label, value, onSave }: {
+  label: string;
+  value: number;
+  /** 收到 0 代表輸入的不是數字；回傳是否已儲存 */
+  onSave: (limit: number) => Promise<boolean>;
+}) {
+  const [text, setText] = useState(String(value));
+  const commit = async () => {
+    const limit = /^[0-9]+$/.test(text.trim()) ? Number(text) : 0;
+    const saved = limit === value || (await onSave(limit));
+    // 儲存期間又改了內容就不覆蓋
+    setText((now) => (now === text ? String(saved ? limit : value) : now));
+  };
+  return (
+    <input
+      type="text" inputMode="numeric" maxLength={2} value={text} aria-label={label}
+      onChange={(e) => setText(e.target.value)} onBlur={commit}
+      onKeyDown={(e) => { if (e.key === 'Enter') commit(); }}
+      className="w-9 sm:w-11 px-1 py-1 rounded-[6px] text-center tabular-nums bg-white border border-border"
+    />
+  );
+}
+
+/** 後台：決定哪些帳號能使用 AI 智慧建立、每天幾次，並查看今天的用量 */
 export function AiAccessPanel() {
   const { data, loading, error, reload } = useApi<AiAccess>(fetchAiAccess, []);
-  const [changed, setChanged] = useState<Record<string, boolean>>({});
+  const [changed, setChanged] = useState<Record<string, AiAccessChange>>({});
   const [saving, setSaving] = useState('');
   const [failed, setFailed] = useState('');
+  const [saved, setSaved] = useState('');
+
+  /** 儲存成功才更新畫面；回傳是否成功 */
+  const save = async (username: string, change: AiAccessChange, label: string) => {
+    setFailed('');
+    setSaved('');
+    try {
+      await setAiAccess(username, change);
+      setChanged((all) => ({ ...all, [username]: { ...all[username], ...change } }));
+      return true;
+    } catch (e) {
+      setFailed(`「${username}」的${label}沒有變更：${errMsg(e)}`);
+      return false;
+    }
+  };
 
   const toggle = async (username: string, allowed: boolean) => {
     if (saving) return;
     setSaving(username);
-    setFailed('');
-    try {
-      await setAiAccess(username, allowed);
-      setChanged((all) => ({ ...all, [username]: allowed }));
-    } catch (e) {
-      setFailed(`「${username}」的權限沒有變更：${errMsg(e)}`);
-    } finally {
-      setSaving('');
+    await save(username, { allowed }, '權限');
+    setSaving('');
+  };
+
+  const max = data?.max_daily_limit ?? 0;
+  const saveLimit = async (username: string, limit: number) => {
+    if (limit < 1 || limit > max) {
+      setSaved('');
+      setFailed(`「${username}」的每天次數沒有變更：請輸入 1～${max} 的整數。`);
+      return false;
     }
+    const ok = await save(username, { daily_limit: limit }, '每天次數');
+    if (ok) setSaved(`已儲存：「${username}」每天最多 ${limit} 次。`);
+    return ok;
   };
 
   const limits = data?.limits;
@@ -148,25 +192,36 @@ export function AiAccessPanel() {
       {!loading && !error && data && (
         <Card>
           <p className="text-[13px] text-text m-0">
-            今天全站已使用 <strong>{data.site_used}</strong>{limits && ` ／ ${limits.site}`} 次
-            {limits && `，每個帳號每天最多 ${limits.user} 次`}。
+            今天全站已使用 <strong>{data.site_used}</strong>{limits && ` ／ ${limits.site}`} 次。
+          </p>
+          <p className="text-xs text-text-muted m-0 mt-1 leading-[1.6]">
+            每個帳號每天的次數可設 1～{max}{limits && `，預設 ${limits.user}`}，改好後按 Enter 或點其他地方就會儲存。補充回答與重新產生也各算一次。
           </p>
           {!data.available && (
             <Notice tone="warn">AI 目前未啟用（尚未完成設定，或已緊急停用）。權限會先保存，啟用後才會生效。</Notice>
           )}
-          {failed && <Notice tone="error">{failed}</Notice>}
-          <table className="w-full border-collapse mt-3">
+          {/* 固定高度：訊息出現或消失時表格不會移動，才不會點錯開關 */}
+          <div className="mt-2 min-h-[2.5rem] text-xs leading-5 font-semibold">
+            {failed && <p role="alert" className="m-0" style={{ color: T.red }}>{failed}</p>}
+            <p role="status" className="m-0" style={{ color: T.green }}>{saved}</p>
+          </div>
+          <table className="w-full border-collapse">
             <thead>
-              <tr>{['帳號', '角色', '今天使用', 'AI 權限'].map((h) => <th key={h} scope="col" className={TH}>{h}</th>)}</tr>
+              <tr>{['帳號', '角色', '今天使用／上限', 'AI 權限'].map((h) => <th key={h} scope="col" className={TH}>{h}</th>)}</tr>
             </thead>
             <tbody>
               {data.users.map((u) => {
-                const allowed = changed[u.username] ?? u.allowed;
+                const { allowed, daily_limit } = { ...u, ...changed[u.username] };
                 return (
                   <tr key={u.username} style={{ borderTop: `1px solid ${T.borderLight}` }}>
                     <td className={`${TD} font-mono font-semibold break-all`}>{u.username}</td>
                     <td className={`${TD} whitespace-nowrap`}>{roleStyle[u.role].label}</td>
-                    <td className={`${TD} whitespace-nowrap tabular-nums`}>{u.used} 次</td>
+                    <td className={`${TD} whitespace-nowrap tabular-nums`}>
+                      {u.used} ／{' '}
+                      <DailyLimit label={`${u.username} 每天最多使用次數`} value={daily_limit}
+                        onSave={(limit) => saveLimit(u.username, limit)} />
+                      {' '}次
+                    </td>
                     <td className={TD}>
                       <label className="inline-flex items-center gap-2 whitespace-nowrap cursor-pointer">
                         <input

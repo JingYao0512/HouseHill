@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useId, useReducer, useRef, useState, type ReactNode } from 'react';
 import {
-  ApiError, auth, createRequirement, draftRequirement, fetchRequirements, updateRequirement,
+  ApiError, auth, createRequirement, draftRequirement, fetchRequirements, personLabel, refreshNickname, updateRequirement,
   type AiAction, type AiAnswer, type AiConfig, type Requirement, type RequirementInput,
 } from '../api';
 import { priStyle, regionOf, softwareOf } from '../tokens';
@@ -8,8 +8,10 @@ import {
   AI_FIELDS, SUBMITTER_FIELDS, changedKeys, draftReducer, hasUnsavedInput, initialDraft, initialForm,
   replacesManualInput, validateForm, type AiField, type DraftState, type FormErrors, type FormKey,
 } from '../requirementForm';
+import { useNickname } from '../hooks/useNickname';
 import { prepareForAi } from '../requirementPrivacy';
 import Dialog, { DialogButton } from './Dialog';
+import NicknameDialog from './NicknameDialog';
 import RequirementFields, { fieldId } from './RequirementFields';
 import { AiInputStep, AiQuestionStep, SimilarReminder, sourceProblem } from './RequirementAiSteps';
 
@@ -65,6 +67,11 @@ export default function RequirementFormModal({
   onRefresh: () => void;
 }) {
   const formId = useId();
+  const nickname = useNickname();
+  const [naming, setNaming] = useState(false);
+  useEffect(() => {
+    if (mode === 'create') refreshNickname(); // 畫面要和後端實際記錄的一致
+  }, [mode]);
   const [original] = useState(() => initialForm(initial));
   const [openedAt] = useState(() => performance.now());
   const [state, dispatch] = useReducer(draftReducer, original, initialDraft);
@@ -116,7 +123,7 @@ export default function RequirementFormModal({
 
   const requestDraft = async (action: AiAction, answers: AiAnswer[]) => {
     if (flight.current) return;
-    const max = ai?.max_input_chars ?? 2000;
+    const max = ai?.max_input_chars ?? 200;
     if (sourceProblem(state.source, max)) {
       setShowInputErrors(true);
       dispatch({ type: 'phase', phase: 'input' });
@@ -386,7 +393,9 @@ export default function RequirementFormModal({
     </>
   );
 
+  // 兩個視窗並列而不是巢狀，在暱稱視窗按 Esc 才不會連表單一起關閉
   return (
+    <>
     <Dialog title={mode === 'create' ? '提出需求' : '編輯需求'} onClose={requestClose} footer={footer}>
       {aiAvailable && (
         <div role="group" aria-label="建立方式" className="flex rounded-[10px] bg-slate-100 border border-border p-1">
@@ -414,7 +423,7 @@ export default function RequirementFormModal({
 
       {step === 'input' && (
         <AiInputStep
-          source={state.source} max={ai?.max_input_chars ?? 2000} demo={!!ai?.demo}
+          source={state.source} max={ai?.max_input_chars ?? 200} demo={!!ai?.demo}
           showErrors={showInputErrors} inputRef={sourceInput}
           onChange={(value) => {
             cancelDraft();
@@ -448,6 +457,16 @@ export default function RequirementFormModal({
         </div>
       )}
 
+      {formVisible && mode === 'create' && (
+        <p className="text-[13px] text-text-sec m-0 break-words">
+          提出者：<strong className="text-text">{personLabel(auth.getUsername() ?? '', nickname)}</strong>
+          <button type="button" onClick={() => setNaming(true)}
+            className="ml-2 text-xs text-accent underline bg-transparent border-0 p-0 font-semibold">
+            {nickname ? '修改暱稱' : '設定暱稱'}
+          </button>
+        </p>
+      )}
+
       {formVisible && (
         <RequirementFields
           formId={formId} form={form} original={original} onChange={edit} errors={errors} canManage={canManage}
@@ -472,6 +491,8 @@ export default function RequirementFormModal({
         <div role="alert" className="text-xs text-red font-semibold">{saveError}</div>
       )}
     </Dialog>
+    {naming && <NicknameDialog onClose={() => setNaming(false)} />}
+    </>
   );
 }
 

@@ -39,7 +39,7 @@ function useLoginForm(onLogin: (role: Role) => void) {
     setError(null);
     try {
       const res = await apiLogin(username.trim(), password);
-      auth.set(res.token, res.username, res.role);
+      auth.set(res.token, res.username, res.role, res.nickname);
       onLogin(res.role);
     } catch (e) {
       setError(e instanceof ApiError ? e.message : '登入失敗，請確認伺服器是否啟動');

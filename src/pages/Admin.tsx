@@ -235,6 +235,7 @@ function UsersTable({ desktop }: { desktop: boolean }) {
                               </span>
                             )}
                           </div>
+                          {u.nickname && <div className="text-xs text-text-sec break-words">{u.nickname}</div>}
                         </div>
                       </div>
                     </td>
@@ -320,6 +321,7 @@ function UsersTable({ desktop }: { desktop: boolean }) {
                         </span>
                       )}
                     </div>
+                    {u.nickname && <div className="text-xs text-text-sec break-words">{u.nickname}</div>}
                   </div>
                   <RoleBadge role={u.role} />
                 </div>
