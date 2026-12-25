@@ -845,6 +845,33 @@ export const resetUserPassword = (username: string, new_password: string) =>
     new_password,
   });
 
+// ── 登入紀錄與 AI 權限（admin）──────────────────────────────────────
+
+export interface LoginEvent {
+  username: string;
+  /** 無法判斷時為空字串 */
+  ip: string;
+  at: string;
+}
+
+/** 由新到舊一頁；before 傳上一頁最後一筆的時間 */
+export const fetchLogins = (before = '', signal?: AbortSignal) =>
+  api.get<{ items: LoginEvent[]; more: boolean; retention_days: number }>(
+    `/api/users/logins${before ? `?before=${encodeURIComponent(before)}` : ''}`, signal);
+
+export interface AiAccess {
+  /** AI 目前是否啟用；未啟用時仍可先設定權限 */
+  available: boolean;
+  limits: { user: number; site: number } | null;
+  site_used: number;
+  users: { username: string; role: Role; allowed: boolean; used: number }[];
+}
+
+export const fetchAiAccess = (signal?: AbortSignal) => api.get<AiAccess>('/api/users/ai', signal);
+
+export const setAiAccess = (username: string, allowed: boolean) =>
+  api.patch<{ username: string; allowed: boolean }>(`/api/users/${encodeURIComponent(username)}/ai`, { allowed });
+
 // ── 帳號申請 ─────────────────────────────────────────────────────────
 
 export interface AccountRequest {

@@ -28,7 +28,8 @@ const PROFILE = {
   ],
   ALLOWED_ATTR: [
     'href', 'title', 'alt', 'src', 'width', 'height',
-    'class', 'id', 'colspan', 'rowspan',
+    // class 與 id 不開放：文章可借用網站自己的樣式蓋出全螢幕的假畫面（例如假的登入逾時提示）
+    'colspan', 'rowspan',
     'data-language', 'data-line',
   ],
   ALLOWED_URI_REGEXP: /^(?:(?:https?|mailto):|[^a-z]|[a-z+.-]+(?:[^a-z+.\-:]|$))/i,

@@ -21,6 +21,7 @@ import { useIsMobile } from '../hooks/useMediaQuery';
 import ConfigUploadPanel from '../components/ConfigUploadPanel';
 import RequirementImportPanel from '../components/RequirementImportPanel';
 import ConfigSheetOrderPanel from '../components/ConfigSheetOrderPanel';
+import { AiAccessPanel, LoginLogPanel } from '../components/AdminAccessPanels';
 
 const ROLE_OPTIONS: Role[] = ['user', 'manager', 'admin'];
 
@@ -31,11 +32,13 @@ interface Props {
   onOpenRequirements: () => void;
 }
 
-type SubPage = 'users' | 'requests' | 'config' | 'config-order' | 'req-import';
+type SubPage = 'users' | 'requests' | 'logins' | 'ai' | 'config' | 'config-order' | 'req-import';
 
 const SUB_PAGES: { id: SubPage; label: string; short: string }[] = [
   { id: 'users', label: '使用者管理', short: '使用者' },
   { id: 'requests', label: '帳號申請審核', short: '申請審核' },
+  { id: 'logins', label: '登入紀錄', short: '登入紀錄' },
+  { id: 'ai', label: 'AI 權限', short: 'AI 權限' },
   { id: 'config', label: '設定檔上傳', short: '設定檔' },
   { id: 'config-order', label: '設定指引排序', short: '排序' },
   { id: 'req-import', label: '需求匯入', short: '需求匯入' },
@@ -644,6 +647,8 @@ function AdminDesktop({ onLogout, onBack, onOpenRequirements }: Props) {
           </>
         )}
         {subPage === 'requests' && <RequestsPanel desktop />}
+        {subPage === 'logins' && <LoginLogPanel />}
+        {subPage === 'ai' && <AiAccessPanel />}
         {subPage === 'config' && <ConfigUploadPanel />}
         {subPage === 'config-order' && <ConfigSheetOrderPanel />}
         {subPage === 'req-import' && (
@@ -690,7 +695,7 @@ function AdminMobile({ onLogout, onBack, onOpenRequirements }: Props) {
         </button>
       </header>
       <div
-        className="bg-white flex flex-shrink-0"
+        className="bg-white flex flex-shrink-0 overflow-x-auto no-scrollbar"
         style={{ borderBottom: `1px solid ${T.border}` }}
       >
         {SUB_PAGES.map((p) => {
@@ -700,7 +705,7 @@ function AdminMobile({ onLogout, onBack, onOpenRequirements }: Props) {
               key={p.id}
               onClick={() => setSubPage(p.id)}
               aria-current={isActive ? 'page' : undefined}
-              className="flex-1 flex items-center justify-center gap-1.5 py-3 border-0 bg-transparent text-[13px] font-semibold cursor-pointer transition-all duration-150 whitespace-nowrap"
+              className="flex-1 flex items-center justify-center gap-1.5 px-3 py-3 border-0 bg-transparent text-[13px] font-semibold cursor-pointer transition-all duration-150 whitespace-nowrap"
               style={{
                 color: isActive ? T.text : T.textMuted,
                 borderBottom: isActive ? `2px solid ${T.primary}` : '2px solid transparent',
@@ -721,6 +726,8 @@ function AdminMobile({ onLogout, onBack, onOpenRequirements }: Props) {
           </>
         )}
         {subPage === 'requests' && <RequestsPanel desktop={false} />}
+        {subPage === 'logins' && <LoginLogPanel />}
+        {subPage === 'ai' && <AiAccessPanel />}
         {subPage === 'config' && <ConfigUploadPanel />}
         {subPage === 'config-order' && <ConfigSheetOrderPanel />}
         {subPage === 'req-import' && (

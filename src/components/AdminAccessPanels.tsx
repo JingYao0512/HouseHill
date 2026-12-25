@@ -1,0 +1,157 @@
+import { useState } from 'react';
+import { fetchAiAccess, fetchLogins, setAiAccess, type AiAccess, type LoginEvent } from '../api';
+import { useApi } from '../hooks/useApi';
+import { T, roleStyle } from '../tokens';
+import { Card, Notice, PanelHeader, SecondaryButton, errMsg, formatTime } from './AdminUploadParts';
+import { EmptyState, ErrorState, LoadingState } from './States';
+
+const TH = 'px-1.5 sm:px-3 py-2 text-left text-[11px] font-bold text-text-muted whitespace-nowrap';
+const TD = 'px-1.5 sm:px-3 py-2.5 text-xs sm:text-[13px] text-text';
+
+/** 後台：誰、何時、從哪個 IP 登入 */
+export function LoginLogPanel() {
+  const { data, loading, error, reload } = useApi((signal) => fetchLogins('', signal), []);
+  const [older, setOlder] = useState<{ items: LoginEvent[]; more: boolean } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState('');
+  const [query, setQuery] = useState('');
+
+  const all = [...(data?.items ?? []), ...(older?.items ?? [])];
+  const more = older ? older.more : data?.more;
+  const q = query.trim().toLowerCase();
+  const rows = q ? all.filter((e) => e.username.toLowerCase().includes(q) || e.ip.includes(q)) : all;
+
+  const loadOlder = async () => {
+    setBusy(true);
+    setFailed('');
+    try {
+      const page = await fetchLogins(all[all.length - 1].at);
+      setOlder({ items: [...(older?.items ?? []), ...page.items], more: page.more });
+    } catch (e) {
+      setFailed(errMsg(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="max-w-[760px]">
+      <PanelHeader
+        title="登入紀錄"
+        subtitle={`每次登入成功都會記下帳號、時間與來源 IP，保留 ${data?.retention_days ?? 90} 天後自動刪除。登入後最多 24 小時需重新登入，因此持續使用的人每天都會出現。`}
+      />
+      <div className="flex gap-2 mb-3">
+        <input
+          type="search" value={query} onChange={(e) => setQuery(e.target.value)}
+          aria-label="篩選帳號或 IP" placeholder="篩選帳號或 IP"
+          className="flex-1 min-w-0 px-3 py-2 rounded-[8px] text-[13px] bg-white border border-border"
+        />
+        <SecondaryButton disabled={loading} onClick={() => { setOlder(null); setFailed(''); reload(); }}>重新整理</SecondaryButton>
+      </div>
+      {loading && <LoadingState />}
+      {error && <ErrorState message={error} onRetry={reload} />}
+      {!loading && !error && (
+        <Card>
+          {rows.length === 0 ? (
+            <EmptyState title={q ? '已載入的紀錄中沒有符合的項目' : '還沒有登入紀錄'}
+              hint={q && more ? '可以載入更早的紀錄再找。' : undefined} />
+          ) : (
+            <table className="w-full border-collapse">
+              <thead>
+                <tr>{['時間', '帳號', 'IP'].map((h) => <th key={h} scope="col" className={TH}>{h}</th>)}</tr>
+              </thead>
+              <tbody>
+                {rows.map((e, i) => (
+                  <tr key={`${e.at}-${i}`} style={{ borderTop: `1px solid ${T.borderLight}` }}>
+                    <td className={`${TD} min-w-[5.5rem] sm:whitespace-nowrap tabular-nums`}>{formatTime(e.at)}</td>
+                    <td className={`${TD} font-mono font-semibold break-all`}>{e.username}</td>
+                    <td className={`${TD} font-mono break-all min-w-[7.75rem]`}>{e.ip || '無法判斷'}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+          {failed && <Notice tone="error">無法載入更早的紀錄：{failed}</Notice>}
+          {more && (
+            <div className="mt-3 text-center">
+              <SecondaryButton disabled={busy} onClick={loadOlder}>{busy ? '載入中…' : '載入更早的紀錄'}</SecondaryButton>
+            </div>
+          )}
+        </Card>
+      )}
+    </div>
+  );
+}
+
+/** 後台：決定哪些帳號能使用 AI 智慧建立，並查看今天的用量 */
+export function AiAccessPanel() {
+  const { data, loading, error, reload } = useApi<AiAccess>(fetchAiAccess, []);
+  const [changed, setChanged] = useState<Record<string, boolean>>({});
+  const [saving, setSaving] = useState('');
+  const [failed, setFailed] = useState('');
+
+  const toggle = async (username: string, allowed: boolean) => {
+    if (saving) return;
+    setSaving(username);
+    setFailed('');
+    try {
+      await setAiAccess(username, allowed);
+      setChanged((all) => ({ ...all, [username]: allowed }));
+    } catch (e) {
+      setFailed(`「${username}」的權限沒有變更：${errMsg(e)}`);
+    } finally {
+      setSaving('');
+    }
+  };
+
+  const limits = data?.limits;
+  return (
+    <div className="max-w-[760px]">
+      <PanelHeader
+        title="AI 權限"
+        subtitle="只有開啟的帳號能使用「AI 智慧建立」，管理員也需要自己開啟。變更立即生效；沒有權限的人仍可手動提出需求。"
+      />
+      {loading && <LoadingState />}
+      {error && <ErrorState message={error} onRetry={reload} />}
+      {!loading && !error && data && (
+        <Card>
+          <p className="text-[13px] text-text m-0">
+            今天全站已使用 <strong>{data.site_used}</strong>{limits && ` ／ ${limits.site}`} 次
+            {limits && `，每個帳號每天最多 ${limits.user} 次`}。
+          </p>
+          {!data.available && (
+            <Notice tone="warn">AI 目前未啟用（尚未完成設定，或已緊急停用）。權限會先保存，啟用後才會生效。</Notice>
+          )}
+          {failed && <Notice tone="error">{failed}</Notice>}
+          <table className="w-full border-collapse mt-3">
+            <thead>
+              <tr>{['帳號', '角色', '今天使用', 'AI 權限'].map((h) => <th key={h} scope="col" className={TH}>{h}</th>)}</tr>
+            </thead>
+            <tbody>
+              {data.users.map((u) => {
+                const allowed = changed[u.username] ?? u.allowed;
+                return (
+                  <tr key={u.username} style={{ borderTop: `1px solid ${T.borderLight}` }}>
+                    <td className={`${TD} font-mono font-semibold break-all`}>{u.username}</td>
+                    <td className={`${TD} whitespace-nowrap`}>{roleStyle[u.role].label}</td>
+                    <td className={`${TD} whitespace-nowrap tabular-nums`}>{u.used} 次</td>
+                    <td className={TD}>
+                      <label className="inline-flex items-center gap-2 whitespace-nowrap cursor-pointer">
+                        <input
+                          type="checkbox" role="switch" checked={allowed} aria-label={`${u.username} 的 AI 權限`}
+                          aria-busy={saving === u.username} onChange={(e) => toggle(u.username, e.target.checked)}
+                          className="w-4 h-4"
+                        />
+                        <span aria-hidden style={{ color: allowed ? T.green : T.textMuted }}>{allowed ? '可使用' : '關閉'}</span>
+                      </label>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </Card>
+      )}
+    </div>
+  );
+}
