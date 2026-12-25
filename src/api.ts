@@ -848,16 +848,19 @@ export const resetUserPassword = (username: string, new_password: string) =>
 // ── 登入紀錄與 AI 權限（admin）──────────────────────────────────────
 
 export interface LoginEvent {
+  /** 失敗紀錄中，帳號不存在時為空字串 */
   username: string;
   /** 無法判斷時為空字串 */
   ip: string;
   at: string;
+  /** 只有失敗紀錄有：true＝次數過多被擋下，false＝帳號或密碼錯誤 */
+  blocked?: boolean;
 }
 
 /** 由新到舊一頁；before 傳上一頁最後一筆的時間 */
-export const fetchLogins = (before = '', signal?: AbortSignal) =>
+export const fetchLogins = (failed: boolean, before = '', signal?: AbortSignal) =>
   api.get<{ items: LoginEvent[]; more: boolean; retention_days: number }>(
-    `/api/users/logins${before ? `?before=${encodeURIComponent(before)}` : ''}`, signal);
+    `/api/users/logins${failed ? '/failed' : ''}${before ? `?before=${encodeURIComponent(before)}` : ''}`, signal);
 
 export interface AiAccess {
   /** AI 目前是否啟用；未啟用時仍可先設定權限 */

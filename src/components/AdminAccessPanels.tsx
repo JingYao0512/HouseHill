@@ -5,12 +5,37 @@ import { T, roleStyle } from '../tokens';
 import { Card, Notice, PanelHeader, SecondaryButton, errMsg, formatTime } from './AdminUploadParts';
 import { EmptyState, ErrorState, LoadingState } from './States';
 
-const TH = 'px-1.5 sm:px-3 py-2 text-left text-[11px] font-bold text-text-muted whitespace-nowrap';
-const TD = 'px-1.5 sm:px-3 py-2.5 text-xs sm:text-[13px] text-text';
+const TH = 'px-1 sm:px-3 py-2 text-left text-[11px] font-bold text-text-muted whitespace-nowrap';
+const TD = 'px-1 sm:px-3 py-2.5 text-xs sm:text-[13px] text-text';
 
-/** 後台：誰、何時、從哪個 IP 登入 */
+const LOGIN_VIEWS = [[false, '成功登入'], [true, '失敗與擋下']] as const;
+
+/** 後台：誰、何時、從哪個 IP 登入，以及失敗的嘗試 */
 export function LoginLogPanel() {
-  const { data, loading, error, reload } = useApi((signal) => fetchLogins('', signal), []);
+  const [failedView, setFailedView] = useState(false);
+  return (
+    <div className="max-w-[760px]">
+      <PanelHeader
+        title="登入紀錄"
+        subtitle={failedView
+          ? '帳號或密碼錯誤，以及因次數過多被擋下的嘗試，保留 90 天。短時間內出現很多筆，或同一個 IP 嘗試多個帳號，可能是有人在猜密碼。'
+          : '每次登入成功都會記下帳號、時間與來源 IP，保留 90 天後自動刪除。登入後最多 24 小時需重新登入，因此持續使用的人每天都會出現。'}
+      />
+      <div role="group" aria-label="紀錄類型" className="inline-flex rounded-lg bg-slate-100 border border-border p-1 mb-3">
+        {LOGIN_VIEWS.map(([value, label]) => (
+          <button key={label} type="button" aria-pressed={failedView === value} onClick={() => setFailedView(value)}
+            className="rounded border-0 bg-transparent px-3 py-1 text-xs font-semibold text-text-sec cursor-pointer aria-pressed:bg-white aria-pressed:text-accent aria-pressed:shadow">
+            {label}
+          </button>
+        ))}
+      </div>
+      <LoginEvents key={String(failedView)} failedView={failedView} />
+    </div>
+  );
+}
+
+function LoginEvents({ failedView }: { failedView: boolean }) {
+  const { data, loading, error, reload } = useApi((signal) => fetchLogins(failedView, '', signal), []);
   const [older, setOlder] = useState<{ items: LoginEvent[]; more: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState('');
@@ -19,13 +44,14 @@ export function LoginLogPanel() {
   const all = [...(data?.items ?? []), ...(older?.items ?? [])];
   const more = older ? older.more : data?.more;
   const q = query.trim().toLowerCase();
-  const rows = q ? all.filter((e) => e.username.toLowerCase().includes(q) || e.ip.includes(q)) : all;
+  const nameOf = (e: LoginEvent) => e.username || '不存在的帳號';
+  const rows = q ? all.filter((e) => nameOf(e).toLowerCase().includes(q) || e.ip.includes(q)) : all;
 
   const loadOlder = async () => {
     setBusy(true);
     setFailed('');
     try {
-      const page = await fetchLogins(all[all.length - 1].at);
+      const page = await fetchLogins(failedView, all[all.length - 1].at);
       setOlder({ items: [...(older?.items ?? []), ...page.items], more: page.more });
     } catch (e) {
       setFailed(errMsg(e));
@@ -35,11 +61,7 @@ export function LoginLogPanel() {
   };
 
   return (
-    <div className="max-w-[760px]">
-      <PanelHeader
-        title="登入紀錄"
-        subtitle={`每次登入成功都會記下帳號、時間與來源 IP，保留 ${data?.retention_days ?? 90} 天後自動刪除。登入後最多 24 小時需重新登入，因此持續使用的人每天都會出現。`}
-      />
+    <>
       <div className="flex gap-2 mb-3">
         <input
           type="search" value={query} onChange={(e) => setQuery(e.target.value)}
@@ -53,19 +75,24 @@ export function LoginLogPanel() {
       {!loading && !error && (
         <Card>
           {rows.length === 0 ? (
-            <EmptyState title={q ? '已載入的紀錄中沒有符合的項目' : '還沒有登入紀錄'}
+            <EmptyState title={q ? '已載入的紀錄中沒有符合的項目' : failedView ? '沒有失敗的登入' : '還沒有登入紀錄'}
               hint={q && more ? '可以載入更早的紀錄再找。' : undefined} />
           ) : (
             <table className="w-full border-collapse">
               <thead>
-                <tr>{['時間', '帳號', 'IP'].map((h) => <th key={h} scope="col" className={TH}>{h}</th>)}</tr>
+                <tr>{['時間', '帳號', 'IP', ...(failedView ? ['結果'] : [])].map((h) => <th key={h} scope="col" className={TH}>{h}</th>)}</tr>
               </thead>
               <tbody>
                 {rows.map((e, i) => (
                   <tr key={`${e.at}-${i}`} style={{ borderTop: `1px solid ${T.borderLight}` }}>
-                    <td className={`${TD} min-w-[5.5rem] sm:whitespace-nowrap tabular-nums`}>{formatTime(e.at)}</td>
-                    <td className={`${TD} font-mono font-semibold break-all`}>{e.username}</td>
-                    <td className={`${TD} font-mono break-all min-w-[7.75rem]`}>{e.ip || '無法判斷'}</td>
+                    <td className={`${TD} min-w-[5rem] sm:whitespace-nowrap tabular-nums`}>{formatTime(e.at)}</td>
+                    <td className={e.username ? `${TD} min-w-[3.75rem] font-mono font-semibold break-all` : `${TD} min-w-[3.75rem] italic`}>{nameOf(e)}</td>
+                    <td className={`${TD} font-mono break-all min-w-[6.25rem]`}>{e.ip || '無法判斷'}</td>
+                    {failedView && (
+                      <td className={`${TD} font-semibold`} style={{ color: e.blocked ? T.red : T.amber }}>
+                        {e.blocked ? '已擋下' : '帳密錯誤'}
+                      </td>
+                    )}
                   </tr>
                 ))}
               </tbody>
@@ -77,9 +104,14 @@ export function LoginLogPanel() {
               <SecondaryButton disabled={busy} onClick={loadOlder}>{busy ? '載入中…' : '載入更早的紀錄'}</SecondaryButton>
             </div>
           )}
+          {failedView && (
+            <p className="text-xs text-text-muted m-0 mt-3">
+              同一個 IP 被擋下時，10 分鐘內只記第一次。遭到大量攻擊時每小時最多記錄 200 筆，完整內容請查 Google Cloud 的日誌。
+            </p>
+          )}
         </Card>
       )}
-    </div>
+    </>
   );
 }
 
