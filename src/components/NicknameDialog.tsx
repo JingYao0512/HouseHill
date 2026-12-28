@@ -56,8 +56,8 @@ export default function NicknameDialog({ onClose }: { onClose: () => void }) {
         {problem && <FieldError id={`${id}-error`}>{problem}</FieldError>}
       </div>
       <p id={`${id}-hint`} className="text-xs text-text-sec leading-[1.6] m-0">
-        提出需求時會自動帶入為提出者，並和帳號 {auth.getUsername()} 一起顯示給所有登入者。
-        已經建立的需求不會跟著改。留空則只顯示帳號。
+        提出需求時會自動帶入為提出者，所有登入者都看得到。留空則顯示帳號 {auth.getUsername()}。
+        之後再改暱稱，已帶入暱稱的需求不會跟著改。
       </p>
     </Dialog>
   );

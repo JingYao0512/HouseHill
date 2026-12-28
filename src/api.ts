@@ -494,7 +494,7 @@ export interface Requirement {
   desired_date?: string;
   /** 建立者帳號（後端寫入，不可修改） */
   created_by?: string;
-  /** 建立者當時的暱稱（同上）；沒有設定時為空字串，舊資料沒有此欄 */
+  /** 建立者當時的暱稱（同上）；當時沒有設定時，後端補上目前的暱稱，仍沒有則為空字串 */
   created_by_name?: string;
   /** 匯入來源標記（由匯入寫入，UI 不顯示、不可修改） */
   source_file?: string;
@@ -521,8 +521,8 @@ export interface RequirementStats {
   recent: Requirement[];
 }
 
-/** 暱稱可以重複或取得像別人，因此一律連同帳號顯示 */
-export const personLabel = (username: string, nickname = '') => nickname ? `${nickname}（${username}）` : username;
+/** 需求的提出者只顯示暱稱；沒有設定暱稱時才顯示帳號。暱稱可以重複，辨識身分一律用帳號 */
+export const personLabel = (username: string, nickname = '') => nickname || username;
 
 export type RequirementInput = Partial<
   Omit<
