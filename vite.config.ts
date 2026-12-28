@@ -11,9 +11,10 @@ const cspInjector = (apiBase: string): Plugin => ({
   },
 });
 
-// GitHub Pages serves this app under /HouseHill/, so all asset URLs need
-// that prefix. For local dev (`vite`), base falls back to "/" so HMR works.
-export default defineConfig(({ command, mode }) => {
+// Relative asset URLs, so one build works both under /HouseHill/ (GitHub Pages)
+// and at the domain root (Cloudflare). Safe because routing is hash-based:
+// the page itself is always served from the same path.
+export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '');
   const apiBase =
     process.env.VITE_API_BASE_URL ||
@@ -22,7 +23,7 @@ export default defineConfig(({ command, mode }) => {
 
   return {
     plugins: [react(), cspInjector(apiBase)],
-    base: command === 'build' ? '/HouseHill/' : '/',
+    base: './',
     server: {
       port: 5173,
       host: true,

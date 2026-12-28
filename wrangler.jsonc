@@ -1,0 +1,7 @@
+{
+  // Cloudflare Workers：只提供 dist/ 的靜態檔案，沒有 Worker 程式。
+  // name 必須和 Cloudflare 後台的 Worker 名稱相同，否則自動部署會失敗。
+  "name": "househill",
+  "compatibility_date": "2026-12-28",
+  "assets": { "directory": "./dist" }
+}
