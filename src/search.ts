@@ -32,7 +32,7 @@ const sources: Record<Scope, (s: AbortSignal) => Promise<Entry[]>> = {
   })),
   requirements: async s => (await fetchRequirements({}, s)).map(r => ({
     id: r.id, title: requirementTitle(r), detail: softwareOf(r.software)?.label || '未指定產品',
-    fields: { 內容: r.content, 編號: r.id, 開發編號: r.dev_id, 版本: r.target_version, 需求來源: r.requester, 負責人: r.assignee, 產品: softwareOf(r.software)?.label, 區域: regionOf(r.region) },
+    fields: { 內容: r.content, 編號: r.id, 開發編號: r.dev_id, 軟體版本: r.software_version, 發布版本: r.target_version, 需求來源: r.requester, 負責人: r.assignee, 產品: softwareOf(r.software)?.label, 區域: regionOf(r.region) },
   })),
   'release-notes': async s => (await fetchVersions(s)).map(v => ({
     id: v.slug, title: v.version, detail: v.date,

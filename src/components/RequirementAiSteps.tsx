@@ -197,7 +197,7 @@ function RequirementSummary({ id }: { id: string }) {
   if (error) return <p className="text-xs text-red m-0 mt-2">{error}</p>;
   if (!req) return <p className="text-xs text-text-muted m-0 mt-2">載入中…</p>;
   const facts = [
-    ['編號', req.id], ['區域', regionOf(req.region)], ['需求來源', req.requester], ['提出日期', req.submitted_date],
+    ['編號', req.id], ['軟體版本', req.software_version], ['區域', regionOf(req.region)], ['需求來源', req.requester], ['提出日期', req.submitted_date],
     ['希望完成日', req.desired_date], ['預計完成日', req.due_date],
   ].filter(([, value]) => value);
   return (

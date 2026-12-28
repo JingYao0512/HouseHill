@@ -3,6 +3,8 @@ import {
   T, priStyle, regionLabel, reqmtStatusOf, reqmtStatusStyle, softwareStyle,
   type Priority, type Region, type ReqStatus, type Software,
 } from '../tokens';
+import { fetchRequirementAssignees } from '../api';
+import { useApi } from '../hooks/useApi';
 import type { FormErrors, FormKey, FormState } from '../requirementForm';
 
 export const STATUS_ORDER: ReqStatus[] = ['pending', 'in-progress', 'done', 'on-hold', 'rejected'];
@@ -21,6 +23,18 @@ export function FieldError({ id, children }: { id?: string; children: ReactNode 
   return <p id={id} role="alert" className="text-xs text-red font-semibold m-0 mt-1">{children}</p>;
 }
 
+/** 負責人選單；名單由管理員在後台維護。已指派但不在名單中的人仍保留為選項 */
+function AssigneeOptions({ current, names }: { current: string[]; names: string[] | null }) {
+  const others = [...new Set(current)].filter((name) => name && !names?.includes(name));
+  return (
+    <>
+      <option value="">未指派</option>
+      {names?.map((name) => <option key={name} value={name}>{name}</option>)}
+      {others.map((name) => <option key={name} value={name}>{name}{names && '（不在名單中）'}</option>)}
+    </>
+  );
+}
+
 /**
  * 提出／編輯需求的所有欄位。手動表單與 AI 預覽共用；
  * AI 預覽以 badges（來源標示）與 notes（依據、新建議）加註。
@@ -34,7 +48,7 @@ export default function RequirementFields({
   onChange: (key: FormKey, value: string) => void;
   errors: FormErrors;
   titleRequired: boolean;
-  /** manager+：可填「開發評估」區的欄位（進度、預計完成日…） */
+  /** 顯示並可填「開發狀態」區（進度、預計完成日…）：建立時限管理員，編輯時 manager+ */
   canManage: boolean;
   tall?: boolean;
   badges?: Partial<Record<FormKey, string>>;
@@ -43,6 +57,10 @@ export default function RequirementFields({
   // 舊資料的日期可能不是 YYYY-MM-DD（date 欄位顯示不出來）—— 提示原值，未修改就不會覆寫。
   const badSubmitted = !!original.submitted_date && !ISO_DATE.test(original.submitted_date);
   const legacyStatus = !(STATUS_ORDER as string[]).includes(original.status);
+  const assignees = useApi<string[]>(
+    (signal) => (canManage ? fetchRequirementAssignees(signal) : Promise.resolve([])),
+    [canManage]
+  );
 
   const control = (key: FormKey) => ({
     id: fieldId(formId, key),
@@ -98,6 +116,8 @@ export default function RequirementFields({
             <option value="">（未指定）</option>
             {SOFTWARE_ORDER.map((s) => <option key={s} value={s}>{softwareStyle[s].label}</option>)}
           </select>)}
+        {field('software_version', '軟體版本',
+          <input {...control('software_version')} value={form.software_version} placeholder="目前使用的版本，例如 1.8.3.0" />)}
         {field('region', '區域',
           <select {...control('region')} value={form.region}>
             <option value="">（未指定）</option>
@@ -108,7 +128,7 @@ export default function RequirementFields({
       {canManage ? (
         <>
           <div className="flex items-center gap-2 mt-1">
-            <span className="text-xs font-bold text-text">開發評估</span>
+            <span className="text-xs font-bold text-text">開發狀態</span>
             <span className="flex-1 h-px" style={{ background: T.border }} />
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -127,10 +147,16 @@ export default function RequirementFields({
                 value={ISO_DATE.test(form.submitted_date) ? form.submitted_date : ''} />,
               badSubmitted && form.submitted_date === original.submitted_date &&
                 `原值「${original.submitted_date}」格式不正確；不修改就會保留原值。`)}
-            {field('target_version', '版本',
+            {field('completed_date', '完成日期',
+              <input type="date" {...control('completed_date')} value={form.completed_date} />)}
+            {field('target_version', '發布版本 Release Version',
               <input {...control('target_version')} value={form.target_version} placeholder="例如 1.8.3.0" />)}
             {field('assignee', '負責人',
-              <input {...control('assignee')} value={form.assignee} />)}
+              <select {...control('assignee')} value={form.assignee}>
+                <AssigneeOptions current={[original.assignee, form.assignee]} names={assignees.data} />
+              </select>,
+              assignees.error ? '讀不到負責人名單，請稍後重新開啟。'
+                : assignees.data?.length === 0 && '名單還沒有人，請管理員在後台「負責人名單」加入。')}
             {field('dev_id', '開發編號（JIRA）',
               <input {...control('dev_id')} value={form.dev_id} />)}
           </div>

@@ -10,13 +10,14 @@ import { todayStr } from './components/RequirementSchedule';
 export const MAX_TITLE = 200;
 export const MAX_CONTENT = 5000;
 export const MAX_REQUESTER = 200;
+export const MAX_VERSION = 100;
 
 /** 與後端一致：以字元計（表情符號算一個字），不計首尾空白 */
 export const charCount = (text: string) => [...text.trim()].length;
 
-/** 提出者可填的欄位；其餘（進度、預計完成日…）由 manager 以上評估後填寫 */
+/** 提出者可填的欄位；其餘（進度、預計完成日…）屬於「開發狀態」 */
 export const SUBMITTER_FIELDS = [
-  'title', 'content', 'requester', 'desired_date', 'priority', 'software', 'region',
+  'title', 'content', 'requester', 'desired_date', 'priority', 'software', 'software_version', 'region',
 ] as const;
 
 /** 畫面上可編輯的欄位（舊欄位如類型、備註不再顯示，也不會被送出覆寫） */
@@ -24,7 +25,7 @@ export type FormState = Required<
   Pick<
     RequirementInput,
     | (typeof SUBMITTER_FIELDS)[number]
-    | 'submitted_date' | 'target_version' | 'status' | 'assignee' | 'dev_id' | 'due_date'
+    | 'submitted_date' | 'target_version' | 'status' | 'assignee' | 'dev_id' | 'due_date' | 'completed_date'
   >
 >;
 export type FormKey = keyof FormState;
@@ -40,23 +41,26 @@ export function initialForm(r?: Requirement): FormState {
     priority: r?.priority ?? 'medium',
     target_version: r?.target_version ?? '',
     software: r?.software ?? '',
+    software_version: r?.software_version ?? '',
     region: r?.region ?? '',
     status: r?.status ?? 'pending',
     assignee: r?.assignee ?? '',
     dev_id: r?.dev_id ?? '',
     due_date: r?.due_date ?? '',
+    completed_date: r?.completed_date ?? '',
   };
 }
 
 export function validateForm(form: FormState, titleRequired: boolean): FormErrors {
   const errors: FormErrors = {};
-  const limit = (key: 'title' | 'content' | 'requester', label: string, max: number) => {
+  const limit = (key: 'title' | 'content' | 'requester' | 'software_version', label: string, max: number) => {
     const count = charCount(form[key]);
     if (count > max) errors[key] = `「${label}」最多 ${max} 字，目前 ${count} 字，請精簡。`;
   };
   limit('title', '標題', MAX_TITLE);
   limit('content', '需求內容', MAX_CONTENT);
   limit('requester', '需求來源', MAX_REQUESTER);
+  limit('software_version', '軟體版本', MAX_VERSION);
   if (titleRequired && !form.title.trim()) errors.title = '「標題」為必填。';
   if (!form.content.trim()) errors.content = '「需求內容」為必填。';
   return errors;
@@ -67,7 +71,7 @@ export const changedKeys = (a: FormState, b: FormState) =>
 
 // ── AI 草稿 ──────────────────────────────────────────────────────────
 
-/** AI 會填的欄位。需求來源與「開發評估」區永遠由使用者填寫。 */
+/** AI 會填的欄位。需求來源、軟體版本與「開發狀態」區永遠由使用者填寫。 */
 export const AI_FIELDS = ['title', 'content', 'software', 'region', 'desired_date', 'priority'] as const;
 export type AiField = (typeof AI_FIELDS)[number];
 const isAiField = (key: FormKey): key is AiField => (AI_FIELDS as readonly string[]).includes(key);

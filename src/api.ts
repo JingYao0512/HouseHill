@@ -488,6 +488,10 @@ export interface Requirement {
   dev_id: string;
   /** 預計完成日 YYYY-MM-DD；開發端評估後填寫。有值＝已排入行程表 */
   due_date: string;
+  /** 完成日期 YYYY-MM-DD；實際完成的日期。舊資料可能沒有此欄 */
+  completed_date?: string;
+  /** 軟體版本；提出者填寫，客戶目前使用的版本。舊資料可能沒有此欄 */
+  software_version?: string;
   /** 需求來源（通常是客戶名稱）；舊資料可能沒有此欄 */
   requester?: string;
   /** 希望完成日 YYYY-MM-DD；提出者填寫。舊資料可能沒有此欄 */
@@ -552,6 +556,13 @@ export const fetchRequirement = (id: string, signal?: AbortSignal) =>
 /** 提單方式與耗時只供試行統計，放在查詢參數，不混入需求內容 */
 export const createRequirement = (data: RequirementInput, trial: { entry: RequirementEntry; seconds: number }) =>
   api.post<Requirement>(`/api/requirements?entry=${trial.entry}&seconds=${trial.seconds}`, data);
+
+/** 負責人名單：開發者選擇（manager+），管理員在後台維護 */
+export const fetchRequirementAssignees = (signal?: AbortSignal) =>
+  api.get<{ assignees: string[] }>('/api/requirements/assignees', signal).then((r) => r.assignees);
+
+export const changeRequirementAssignees = (change: { add: string } | { remove: string }) =>
+  api.patch<{ assignees: string[] }>('/api/requirements/assignees', change).then((r) => r.assignees);
 
 export const updateRequirement = (id: string, data: RequirementInput) =>
   api.patch<Requirement>(`/api/requirements/${id}`, data);

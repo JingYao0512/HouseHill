@@ -17,7 +17,7 @@ import { AiInputStep, AiQuestionStep, SimilarReminder, sourceProblem } from './R
 
 /** 後端最多等模型 20 秒，再加上網路往返 */
 const DRAFT_TIMEOUT = 25_000;
-const DATE_FIELDS = ['desired_date', 'due_date', 'submitted_date'] as const;
+const DATE_FIELDS = ['desired_date', 'due_date', 'submitted_date', 'completed_date'] as const;
 
 const MODE_LABEL = { ai: 'AI 智慧建立', manual: '手動填寫' } as const;
 type Entry = keyof typeof MODE_LABEL;
@@ -53,7 +53,7 @@ export default function RequirementFormModal({
 }: {
   mode: 'create' | 'edit';
   initial?: Requirement;
-  /** manager+：可填「開發評估」區的欄位（進度、預計完成日…） */
+  /** 可填「開發狀態」區（進度、預計完成日…）：建立時限管理員，編輯時 manager+ */
   canManage: boolean;
   /** 開啟時把焦點放在預計完成日（從「排入行程」進來） */
   focusDue?: boolean;

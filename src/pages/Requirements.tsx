@@ -37,6 +37,7 @@ import {
   type Requirement,
 } from '../api';
 import { useApi } from '../hooks/useApi';
+import { useNickname } from '../hooks/useNickname';
 import type { PageId } from '../types';
 import { useIsMobile } from '../hooks/useMediaQuery';
 import RequirementSchedule, {
@@ -159,7 +160,8 @@ function RequirementCard({
         {req.requester && <span>來源：{req.requester}</span>}
         {req.desired_date && <span>希望完成：{req.desired_date}</span>}
         {req.submitted_date && <span>提出：{req.submitted_date}</span>}
-        {req.target_version && <span className="font-mono">版本：{req.target_version}</span>}
+        {req.software_version && <span className="font-mono">軟體版本：{req.software_version}</span>}
+        {req.target_version && <span className="font-mono">發布版本：{req.target_version}</span>}
         {req.assignee && <span>負責：{req.assignee}</span>}
         {req.dev_id && <span className="font-mono">{req.dev_id}</span>}
         {req.due_date && (
@@ -171,6 +173,7 @@ function RequirementCard({
             {overdue && '（逾期）'}
           </span>
         )}
+        {req.completed_date && <span>完成：{req.completed_date}</span>}
         {isUnscheduled(req) && <span style={{ color: T.amber }}>尚未排程</span>}
       </div>
     </div>
@@ -280,6 +283,17 @@ function RequirementDetail({
           <DetailRow label="需求來源">{req.requester}</DetailRow>
           <DetailRow label="提出日期">{req.submitted_date}</DetailRow>
           <DetailRow label="希望完成日">{req.desired_date}</DetailRow>
+          <DetailRow label="急迫性">{pr.label}</DetailRow>
+          <DetailRow label="軟體">{sw?.label}</DetailRow>
+          <DetailRow label="軟體版本">{req.software_version}</DetailRow>
+          <DetailRow label="區域">{regionOf(req.region)}</DetailRow>
+        </div>
+        <h3 className="text-[13px] font-bold text-text m-0 mt-4 mb-2 pt-3" style={{ borderTop: `1px solid ${T.borderLight}` }}>
+          開發狀態
+        </h3>
+        <div className={`grid gap-x-6 gap-y-2 ${dense ? 'grid-cols-1' : 'grid-cols-2'}`}>
+          <DetailRow label="進度">{st.label}</DetailRow>
+          <DetailRow label="負責人">{req.assignee}</DetailRow>
           <DetailRow label="預計完成日">
             {req.due_date ? (
               <span style={overdue ? { color: T.red, fontWeight: 700 } : undefined}>
@@ -296,12 +310,8 @@ function RequirementDetail({
               isUnscheduled(req) && <span style={{ color: T.amber }}>尚未排程（待開發評估）</span>
             )}
           </DetailRow>
-          <DetailRow label="急迫性">{pr.label}</DetailRow>
-          <DetailRow label="軟體">{sw?.label}</DetailRow>
-          <DetailRow label="區域">{regionOf(req.region)}</DetailRow>
-          <DetailRow label="進度">{st.label}</DetailRow>
-          <DetailRow label="負責人">{req.assignee}</DetailRow>
-          <DetailRow label="版本">{req.target_version}</DetailRow>
+          <DetailRow label="完成日期">{req.completed_date}</DetailRow>
+          <DetailRow label="發布版本">{req.target_version}</DetailRow>
           <DetailRow label="開發編號">{req.dev_id}</DetailRow>
         </div>
         <div
@@ -323,7 +333,7 @@ type ModalState = { mode: 'create' | 'edit'; req?: Requirement; focusDue?: boole
 
 function matchReq(r: Requirement, q: string) {
   const s = q.toLowerCase();
-  return [r.title, r.content, r.id, r.requester, r.assignee, r.dev_id, r.target_version, regionOf(r.region)].some(
+  return [r.title, r.content, r.id, r.requester, r.assignee, r.dev_id, r.target_version, r.software_version, regionOf(r.region)].some(
     (v) => !!v && v.toLowerCase().includes(s)
   );
 }
@@ -600,6 +610,7 @@ function RequirementsDesktop({
 
   const [layout, setLayout] = usePreference('layout', ['表格', '卡片'] as const, '表格');
   const [owner, setOwner] = useViewState('owner', 'all');
+  const nickname = useNickname();
   const overdueCount = useMemo(() => {
     const today = todayStr();
     return reqs.filter((r) => isOverdue(r, today)).length;
@@ -627,14 +638,15 @@ function RequirementsDesktop({
     let list = reqs;
     if (owner === 'mine') list = list.filter(r => r.created_by === auth.getUsername());
     if (owner === 'unassigned') list = list.filter(r => !r.assignee);
-    if (owner === 'assigned') list = list.filter(r => r.assignee === auth.getUsername());
+    // 名單填的是姓名，對應到自己的暱稱或帳號
+    if (owner === 'assigned') list = list.filter(r => !!r.assignee && [auth.getUsername(), nickname].includes(r.assignee));
     if (priorityF !== 'all') list = list.filter((r) => r.priority === priorityF);
     if (softwareF !== 'all') list = list.filter((r) => matchSoftware(r, softwareF));
     if (regionF !== 'all') list = list.filter((r) => matchRegion(r, regionF));
     const q = query.trim();
     if (q) list = list.filter((r) => matchReq(r, q));
     return list;
-  }, [reqs, priorityF, softwareF, regionF, query, owner]);
+  }, [reqs, priorityF, softwareF, regionF, query, owner, nickname]);
 
   const scheduled = useMemo(
     () => base.filter((r) => isScheduled(r) && (showDone || r.status !== 'done')),
@@ -1164,7 +1176,7 @@ export default function Requirements(props: Props) {
         <RequirementFormModal
           mode={modal.mode}
           initial={modal.req}
-          canManage={!!props.isManager}
+          canManage={!!(modal.mode === 'create' ? props.isAdmin : props.isManager)}
           focusDue={modal.focusDue}
           ai={ai.data}
           onAiRefused={ai.reload}

@@ -104,7 +104,8 @@ export function PrimaryButton({
 }: {
   children: ReactNode;
   disabled?: boolean;
-  onClick: () => void;
+  /** 放在 form 裡當送出鈕時不必給 */
+  onClick?: () => void;
 }) {
   return (
     <button
@@ -121,14 +122,18 @@ export function PrimaryButton({
 export function SecondaryButton({
   children,
   disabled,
+  label,
   onClick,
 }: {
   children: ReactNode;
   disabled?: boolean;
+  /** 同一頁有多個相同文字的按鈕時，給螢幕報讀的完整名稱 */
+  label?: string;
   onClick: () => void;
 }) {
   return (
     <button
+      aria-label={label}
       onClick={onClick}
       disabled={disabled}
       className="px-4 py-2 bg-white rounded-[8px] text-[13px] font-semibold text-text-sec"

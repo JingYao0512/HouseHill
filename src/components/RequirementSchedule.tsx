@@ -212,7 +212,8 @@ function ScheduleRow({
             </Badge>
             {req.requester && <span>來源：{req.requester}</span>}
             {req.assignee && <span>負責：{req.assignee}</span>}
-            {req.target_version && <span className="font-mono">版本：{req.target_version}</span>}
+            {req.target_version && <span className="font-mono">發布版本：{req.target_version}</span>}
+            {req.completed_date && <span>完成：{req.completed_date}</span>}
             {req.desired_date &&
               (late > 0 ? (
                 <span className="font-semibold" style={{ color: T.amber }}>

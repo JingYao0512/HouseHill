@@ -56,7 +56,7 @@ function RowMeta({ row }: { row: ImportRow }) {
       </Badge>
       {(row.submitted_date || row.target_version || row.dev_id) && (
         <span className="text-[11px]" style={{ color: T.textMuted }}>
-          {[row.submitted_date, row.target_version && `版本 ${row.target_version}`, row.dev_id]
+          {[row.submitted_date, row.target_version && `發布版本 ${row.target_version}`, row.dev_id]
             .filter(Boolean)
             .join(' · ')}
         </span>
