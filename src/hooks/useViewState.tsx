@@ -24,6 +24,21 @@ export function useViewState<T>(name: string, initial: T) {
   return [value, setValue] as const;
 }
 
+/** 同一頁有好幾層時，各層分別記住捲動位置。回傳的函式讓下次進入某一層時從頭開始。 */
+export function useLevelScroll(level: string, ready: boolean) {
+  const values = useContext(ViewContext);
+  const name = 'scroll/' + level;
+  useLayoutEffect(() => {
+    const main = document.querySelector('main');
+    if (!main || !ready) return;
+    main.scrollTop = Number(values?.get(name) ?? 0);
+    const save = () => { values?.set(name, main.scrollTop); };
+    main.addEventListener('scroll', save, {passive: true});
+    return () => main.removeEventListener('scroll', save);
+  }, [name, ready, values]);
+  return (next: string) => { values?.delete('scroll/' + next); };
+}
+
 export function useListScroll(id: string | null, ready: boolean) {
   const values = useContext(ViewContext);
   useLayoutEffect(() => {

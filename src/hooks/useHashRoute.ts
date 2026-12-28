@@ -72,13 +72,16 @@ export function useHashRoute(fallback: AppRoute): [AppRoute, typeof navigate] {
   return [route, navigate];
 }
 
-export function useDetail(page: AppRoute, ready = true) {
+/** 網址裡這一頁後面的編號；沒有時為 null。 */
+export function useRouteId(page: AppRoute): string | null {
   useSyncExternalStore(subscribe, () => location.hash);
   const [current, raw] = locationParts();
-  let id: string | null = null;
-  if (current === page && raw) {
-    try { id = decodeURIComponent(raw); } catch { id = raw; }
-  }
+  if (current !== page || !raw) return null;
+  try { return decodeURIComponent(raw); } catch { return raw; }
+}
+
+export function useDetail(page: AppRoute, ready = true) {
+  const id = useRouteId(page);
   useListScroll(id, ready && page !== 'issue-create');
   const select = (next: string | null) => {
     if (id || next) navigate(page, next, !next);

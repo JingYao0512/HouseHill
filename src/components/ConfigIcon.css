@@ -1,0 +1,63 @@
+/* 分類色：c 主色、l 淺主色、p 底色、d 深色（線條與文字）。設定指引頁和後台的設定分類共用。 */
+[data-cat] { --c: #c9d8ee; --l: #e3ecf8; --p: #eef5ff; --d: #4a6187; }
+[data-cat='fpd'] { --c: #7cc3ff; --l: #c4e4ff; --p: #e2f2ff; --d: #2f86d6; }
+[data-cat='generator'] { --c: #ffd15a; --l: #ffe9ac; --p: #fff5d4; --d: #c98a06; }
+[data-cat='image'] { --c: #b9a3ff; --l: #ddd2ff; --p: #efeaff; --d: #7a5ce0; }
+[data-cat='exam'] { --c: #7fe0b6; --l: #c4f3dd; --p: #ddf8ec; --d: #1f9e6c; }
+[data-cat='display'] { --c: #74dbe4; --l: #bff0f4; --p: #dbf7f9; --d: #1a96a3; }
+[data-cat='record'] { --c: #ffb083; --l: #ffd9c2; --p: #ffece1; --d: #d9682a; }
+[data-cat='his'] { --c: #ff9db8; --l: #ffd0dd; --p: #ffe7ee; --d: #d94f78; }
+[data-cat='pacs'] { --c: #97a9ff; --l: #cdd6ff; --p: #e6eaff; --d: #4f67e0; }
+[data-cat='output'] { --c: #b7de6c; --l: #ddf0b3; --p: #eef8d9; --d: #6b9a1c; }
+[data-cat='system'] { --c: #b3c2da; --l: #dbe3f0; --p: #e9eef6; --d: #5d759b; }
+[data-cat='retired'] { --c: #e2c79c; --l: #f1e0c2; --p: #f3eee4; --d: #a07d47; }
+[data-cat='unsorted'] { --c: #ffcf73; --l: #ffe6b3; --p: #fff6df; --d: #c27c07; }
+
+.cfg-icon { display: block; flex: none; }
+.cfg-icon svg { display: block; width: 100%; overflow: visible; stroke: #2c3b66; stroke-width: 3.2; stroke-linecap: round; stroke-linejoin: round; }
+.cfg-icon .m { fill: var(--c); }
+.cfg-icon .l { fill: var(--l); }
+.cfg-icon .w { fill: #fff; }
+.cfg-icon .y { fill: #ffd65c; }
+.cfg-icon .r { fill: #ff7f86; }
+.cfg-icon .g { fill: #8ee6a8; }
+.cfg-icon .s { fill: #ffe1c9; }
+.cfg-icon .x { fill: #4d5594; }
+.cfg-icon .hair { fill: #7a5141; }
+.cfg-icon .n { fill: none; }
+.cfg-icon .d2 { stroke: var(--d); stroke-width: 3; }
+.cfg-icon .d3 { stroke: var(--d); stroke-width: 1.8; }
+.cfg-icon .th { stroke-width: 4; }
+.cfg-icon .sm { stroke-width: 4; }
+.cfg-icon .tw { stroke-width: 2.6; }
+/* 臉 */
+.cfg-icon .f .n { stroke-width: 2.6; }
+.cfg-icon .k { fill: #2c3b66; stroke: none; }
+.cfg-icon .e { fill: #fff; stroke: none; }
+.cfg-icon .ck { fill: #ff8fa6; opacity: .75; stroke: none; }
+.cfg-icon .mo { fill: #c9405a; stroke-width: 2; }
+/* 影子與亮部 */
+.cfg-icon .sh { fill: #2c3b66; opacity: .12; stroke: none; }
+.cfg-icon .hi { fill: none; stroke: #fff; opacity: .75; stroke-width: 3.4; }
+/* 個別圖示用到的零件 */
+.cfg-icon .gs { fill: #8ee6a8; stroke: none; }
+.cfg-icon .ys { fill: #ffd65c; stroke: none; }
+.cfg-icon .beam { fill: #fff0a8; stroke: none; }
+.cfg-icon .dk { fill: #6f7fc4; stroke: none; }
+.cfg-icon .df { fill: var(--d); stroke: none; }
+.cfg-icon .net { fill: var(--l); fill-opacity: .8; }
+.cfg-icon .cross { fill: none; stroke: #fff; stroke-width: 5.5; }
+.cfg-icon .cross.sm { stroke-width: 4; }
+.cfg-icon .qm { fill: none; stroke: var(--d); stroke-width: 5; }
+.cfg-icon .red { fill: none; stroke: #ff7f86; stroke-width: 5; }
+.cfg-icon .redl { fill: none; stroke: #f0525c; stroke-width: 4; }
+.cfg-icon .dash { fill: none; stroke: var(--d); stroke-width: 3; stroke-dasharray: 4 5.5; }
+.cfg-icon .dash2 { fill: none; stroke: var(--d); stroke-width: 4; stroke-dasharray: 1 7; }
+.cfg-icon .blade { fill: none; stroke-width: 5; }
+.cfg-icon .wl { fill: none; stroke: #fff; stroke-width: 2.6; }
+.cfg-icon .Rb { fill: none; stroke-width: 14; }
+.cfg-icon .Rw { fill: none; stroke: #fff; stroke-width: 7.5; }
+.cfg-icon .handle { fill: none; stroke-width: 11; }
+.cfg-icon .hand { fill: none; stroke: #ffd65c; stroke-width: 5; }
+.cfg-icon .gb { fill: none; stroke: #56cf80; stroke-width: 8; }
+.cfg-icon .tx { font: 800 15px Inter, Arial, sans-serif; text-anchor: middle; fill: #2c3b66; stroke: none; letter-spacing: .5px; }

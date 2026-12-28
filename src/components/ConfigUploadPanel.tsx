@@ -146,6 +146,11 @@ function PreviewCard({
       {d.sheets_added.length > 0 && (
         <Notice tone="info">新增分頁：{d.sheets_added.join('、')}</Notice>
       )}
+      {!!preview.unsorted?.length && (
+        <Notice tone="info">
+          有 {preview.unsorted.length} 個項目尚未分類，更新後會列在設定指引的「尚未分類」。可到「設定分類」整理。
+        </Notice>
+      )}
       {(d.removed > 0 || d.sheets_removed.length > 0) && (
         <Notice tone="warn">
           {d.sheets_removed.length > 0 && <>分頁「{d.sheets_removed.join('、')}」會整個消失。</>}
@@ -157,6 +162,7 @@ function PreviewCard({
       <CollapsibleList title="新增的參數" total={d.added} items={d.added_keys} mono />
       <CollapsibleList title="移除的參數" total={d.removed} items={d.removed_keys} mono />
       <CollapsibleList title="內容變更的參數" total={d.changed} items={d.changed_keys} mono />
+      <CollapsibleList title="尚未分類的參數" total={preview.unsorted?.length ?? 0} items={preview.unsorted ?? []} mono />
 
       <div className="text-[12px] font-semibold text-text-sec mt-3">新檔案的分頁</div>
       <SheetChips sheets={preview.sheets} />

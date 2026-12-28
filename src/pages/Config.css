@@ -1,78 +1,159 @@
+/* 設定指引：卡通風格。分類色（--c 主色、--p 底色）由 data-cat 帶入，見 ConfigIcon.css。 */
+.cfg-page { --cute: Huninn, 'PingFang TC', 'Microsoft JhengHei UI', 'Microsoft JhengHei', sans-serif; --ink: #2c3b66; min-height: 100%; background: #f4faff; }
+/* 粉圓體只有一種粗細，瀏覽器硬加粗會讓筆畫糊在一起 */
+.cfg-page { font-synthesis-weight: none; }
 .cfg-frame { width: min(1184px, 91%); margin-inline: auto; }
-.cfg-cover {
-  position: relative;
-  overflow: hidden;
-  background: #eaf3ff;
-  padding: 34px 0 36px;
-}
-.alpine-view { position: absolute; right: 0; bottom: 0; height: 100%; width: auto; pointer-events: none; }
-.cfg-cover .alpine-view { max-width: 100%; }
-.cfg-cover h1 { font-size: 30px; font-weight: 800; letter-spacing: -.025em; line-height: 1.35; }
+.cfg-page h1 { font: 700 38px/1.35 var(--cute); outline: none; }
+.cfg-body { padding-block: 26px 40px; }
+
+/* ── 首頁風景 ── */
+.cfg-cover { position: relative; overflow: hidden; background: #cfeaff; padding: 38px 0 44px; }
+.cfg-cover .cfg-frame { position: relative; }
+.cfg-cover p { margin-top: 4px; font: 17px/1.6 var(--cute); color: #35507d; }
+.cfg-hills { position: absolute; right: 0; bottom: 0; height: 100%; width: auto; max-width: 62%; pointer-events: none; }
+
 .cfg-search {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  background: white;
-  padding: 0 17px;
-  height: 50px;
-  margin-top: 22px;
-  width: min(545px, 52%);
-  border: 1px solid #cfdaeb;
-  border-radius: 12px;
-  box-shadow: 0 3px 10px rgba(31, 75, 137,.08);
+  display: flex; align-items: center; gap: 12px;
+  width: min(545px, 100%); height: 56px; margin-top: 22px; padding: 0 20px;
+  background: #fff; color: var(--ink);
+  border: 3px solid currentColor; border-radius: 999px; box-shadow: 0 5px 0 currentColor;
 }
-.cfg-search:focus-within { border-color: #2563eb; box-shadow: 0 0 0 3px #2563eb21; }
-.cfg-body { display: grid; grid-template-columns: 22% minmax(0,1fr); gap: 28px; padding-block: 28px; }
-.cfg-body aside { align-self: start; position: sticky; top: 20px; max-height: calc(100dvh - 116px); overflow-y: auto; }
-.cfg-filters, .cfg-group { @apply bg-white border border-border rounded-xl shadow-soft; }
-.cfg-filters { padding: 10px; }
-.cfg-filters h2 { @apply text-text-muted font-semibold text-[13px]; padding: 8px 12px 12px; }
-.cfg-filters button {
-  @apply flex items-center gap-3 w-full text-text-sec font-medium text-sm rounded-lg hover:bg-bg transition-colors;
-  padding: 12px;
+.cfg-search:focus-within { color: #245ed8; }
+.cfg-search input { flex: 1; min-width: 0; border: 0; outline: none; background: none; font: 16px var(--cute); @apply text-text; }
+.cfg-search button { @apply text-text-muted rounded-full; width: 32px; height: 32px; margin-right: -8px; font-size: 18px; line-height: 1; background: #eef5ff; }
+
+/* ── 往下的層級 ── */
+.cfg-level { background: var(--p); border-bottom: 3px solid var(--c); padding-top: 12px; }
+.cfg-crumb { display: flex; flex-wrap: wrap; align-items: center; margin-left: -10px; font: 15px/1.5 var(--cute); color: #41547c; }
+.cfg-crumb li { display: flex; align-items: center; }
+.cfg-crumb li + li::before { content: '›'; }
+.cfg-crumb :is(a, span) { padding: 6px 10px; border-radius: 99px; }
+.cfg-crumb a { @apply text-accent-strong; }
+.cfg-crumb a:hover { background: #fff; }
+.cfg-head { display: flex; align-items: center; gap: 16px; padding-block: 2px 16px; }
+.cfg-head .cfg-icon { width: 92px; }
+.cfg-title { flex: 1; min-width: 0; }
+.cfg-title h1 { font-size: 34px; overflow-wrap: anywhere; }
+.cfg-title p { font: 15px/1.5 var(--cute); color: #41547c; }
+.cfg-head .cfg-search { width: 340px; height: 50px; margin-top: 0; }
+
+/* ── 大方塊 ── */
+.cfg-tiles { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 22px 18px; }
+.cfg-tile {
+  display: flex; flex-direction: column; align-items: center; min-height: 100%; aspect-ratio: 1; padding: 14px 12px;
+  text-align: center; background: var(--p); color: var(--ink);
+  border: 3px solid var(--c); border-radius: 28px; box-shadow: 0 7px 0 var(--c);
+  transition: transform .16s, box-shadow .16s;
 }
-.cfg-filters button[aria-pressed="true"] { @apply text-accent-strong bg-accent-bg font-semibold; }
-.cfg-count { margin-left: auto; font-size: 13px; font-variant-numeric: tabular-nums; }
-.cfg-info { @apply text-text-muted text-[13px] leading-5; padding: 18px 7px; }
-.cfg-info svg { margin-top: 2px; }
-.cfg-info p + p { margin-top: 12px; }
-.cfg-info p:last-child svg { @apply text-amber; }
-.cfg-group { margin-bottom: 20px; overflow: hidden; }
-.cfg-group-heading {
-  @apply flex items-center gap-3 border-b border-border;
-  padding: 16px 24px;
+.cfg-tile:hover { transform: translateY(-4px); box-shadow: 0 11px 0 var(--c); }
+.cfg-tile:active { transform: translateY(5px); box-shadow: 0 2px 0 var(--c); }
+.cfg-tile .cfg-icon { width: 56%; max-width: 122px; margin: auto; }
+.cfg-tile:hover .cfg-icon { animation: cfg-wobble .5s ease-in-out; }
+@keyframes cfg-wobble { 25% { transform: rotate(-7deg); } 70% { transform: rotate(6deg); } }
+.cfg-tile-name { margin-top: 8px; font: 700 22px/1.3 var(--cute); @apply text-text; overflow-wrap: anywhere; }
+.cfg-count { display: inline-block; margin-left: 3px; vertical-align: 3px; padding: 1px 9px; border-radius: 99px; background: #fff; color: #41547c; font: 600 12.5px/1.5 Inter, sans-serif; white-space: nowrap; }
+.cfg-tile-hint { height: 2.9em; margin-top: 4px; font: 13.5px/1.45 var(--cute); color: #41547c; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+[data-cat='unsorted'] > .cfg-tile { border: 3px dashed var(--d); box-shadow: none; }
+.cfg-retired {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin-top: 28px; padding: 8px 20px;
+  background: var(--p); border: 3px solid #e2d3b6; border-radius: 22px; font: 15px/1.5 var(--cute); @apply text-text-sec;
 }
-.cfg-group-heading h2 { @apply text-[17px] font-bold; }
-.cfg-row:focus-visible, .cfg-filters button:focus-visible { outline-offset: -3px; }
-.cfg-row:hover, .cfg-row[aria-expanded="true"] { background: #f7faff; }
-@media (max-width: 1040px) {
+.cfg-retired:hover { border-color: #cfb98f; }
+.cfg-retired .cfg-icon { width: 52px; }
+.cfg-retired strong { font-size: 18px; @apply text-text; }
+.cfg-retired-note { margin-left: auto; font-size: 13.5px; }
+.cfg-info { display: flex; flex-wrap: wrap; gap: 4px 22px; margin-top: 22px; font-size: 13px; @apply text-text-muted; }
+
+/* ── 設定項目清單 ── */
+.cfg-list { background: #fff; border: 3px solid var(--c); border-radius: 22px; box-shadow: 0 5px 0 var(--c); overflow: hidden; }
+.cfg-columns, .cfg-row { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 3fr) minmax(0, 2.4fr) minmax(0, 3.4fr) 20px; gap: 22px; padding: 15px 22px; }
+.cfg-columns { padding-block: 10px; background: var(--p); border-bottom: 2px solid var(--c); font: 14.5px/1.5 var(--cute); color: #41547c; }
+.cfg-list li + li { border-top: 2px dotted #d5dfec; }
+.cfg-row { width: 100%; align-items: start; text-align: left; transition: background .15s; }
+.cfg-row:focus-visible { outline-offset: -5px; border-radius: 18px; }
+.cfg-row:hover, .cfg-row[aria-expanded='true'] { background: #f7faff; }
+.cfg-row > span { min-width: 0; }
+.cfg-desc { display: block; font-size: 15px; font-weight: 600; line-height: 1.55; white-space: pre-line; overflow-wrap: anywhere; }
+.cfg-key, .cfg-options, .cfg-default { @apply font-mono; font-size: 13px; line-height: 1.6; overflow-wrap: anywhere; }
+.cfg-key { @apply text-accent-strong; }
+.cfg-options { @apply text-text-sec; white-space: pre-line; }
+.cfg-default { display: inline-block; max-width: 100%; padding: 2px 12px; border-radius: 14px; background: var(--p); }
+.cfg-label { display: none; }
+.cfg-where { display: block; font-size: 13px; line-height: 1.55; overflow-wrap: anywhere; @apply text-text-sec; }
+.cfg-where > span { display: block; }
+.cfg-where b { display: flex; align-items: center; gap: 6px; font: 700 15px/1.6 var(--cute); @apply text-text; }
+.cfg-where svg { flex: none; fill: #e2f2ff; stroke: var(--ink); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.cfg-where[data-kind='ui'] b { @apply text-green; }
+.cfg-where[data-kind='ui'] svg { fill: #c4f3dd; stroke: #087653; }
+.cfg-where[data-kind='unknown'] b { @apply text-amber; }
+.cfg-where[data-kind='unknown'] svg { fill: #ffe6b3; stroke: #9a5309; }
+.cfg-path { @apply text-text font-semibold; }
+.cfg-chevron { margin-top: 4px; transition: transform .2s; @apply text-text-muted; }
+.cfg-row[aria-expanded='true'] .cfg-chevron { transform: rotate(180deg); }
+.cfg-more { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 22px; padding: 2px 22px 16px; background: #f7faff; font-size: 13px; @apply text-text-sec; }
+.cfg-copy { display: flex; align-items: flex-start; gap: 10px; width: 100%; padding: 8px 8px 8px 14px; background: #fff; border: 2px solid #d5dfec; border-radius: 14px; }
+.cfg-copy code { flex: 1; min-width: 0; padding-top: 4px; font-size: 13px; overflow-wrap: anywhere; @apply text-text font-mono; }
+.cfg-copy button { flex: none; padding: 5px 14px; border-radius: 99px; background: var(--ink); color: #fff; font-size: 12px; font-weight: 600; }
+.cfg-link { @apply text-accent-strong font-semibold; padding-block: 4px; }
+.cfg-link:hover { text-decoration: underline; }
+.cfg-article { display: block; text-align: left; }
+
+/* ── 搜尋結果與提示 ── */
+.cfg-found { font: 15px/1.5 var(--cute); @apply text-text-sec; }
+.cfg-group { display: flex; align-items: center; gap: 10px; margin: 18px 0 10px; font: 700 19px/1.4 var(--cute); }
+.cfg-group .cfg-icon { width: 40px; }
+.cfg-group a:hover { text-decoration: underline; }
+.cfg-group span:last-child { font-size: 13px; font-weight: 400; white-space: nowrap; @apply text-text-muted; }
+.cfg-list + .cfg-group { margin-top: 34px; }
+.cfg-nothing { display: flex; flex-direction: column; align-items: center; padding: 36px 16px; text-align: center; background: #fff; border: 3px dashed #b9cbe6; border-radius: 28px; font: 15px/1.7 var(--cute); @apply text-text-sec; }
+.cfg-nothing .cfg-icon { width: 110px; margin-bottom: 8px; }
+.cfg-nothing strong { font-size: 18px; @apply text-text; }
+.cfg-notice { margin-bottom: 18px; padding: 8px 16px; border-radius: 14px; font-size: 14px; @apply bg-amber-bg border border-amber-border text-amber; }
+
+@media (max-width: 1239px) {
   .cfg-frame { width: 94%; }
-  .cfg-body { gap: 18px; grid-template-columns: 190px minmax(0,1fr); }
-  .cfg-cover .alpine-view { right: -8%; }
-  .cfg-cover { padding: 24px 0; }
-  .cfg-filters button { padding: 11px 8px; gap: 8px; }
+  .cfg-tiles { gap: 20px 14px; }
+  .cfg-tile-hint { display: none; }
+  .cfg-tile-name { font-size: 20px; }
+  .cfg-count { display: table; margin: 3px auto 0; }
 }
-@media (max-width: 767px) {
+@media (max-width: 1040px) {
+  /* 空間不夠時只留右邊的山和房子，不讓太陽壓到文字 */
+  .cfg-hills { width: 360px; max-width: 46%; mask-image: linear-gradient(to right, transparent, #000 26%); }
+  .cfg-cover .cfg-search { width: min(545px, 56%); }
+}
+@media (max-width: 860px) {
+  .cfg-tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .cfg-columns { display: none; }
+  .cfg-row { grid-template-columns: minmax(0, 1fr) 18px; gap: 8px 10px; padding: 15px 16px; }
+  .cfg-row > * { grid-column: 1; }
+  .cfg-row > .cfg-chevron { grid-column: 2; grid-row: 1; }
+  .cfg-cell { display: flex; align-items: baseline; gap: 10px; }
+  .cfg-empty { display: none; }
+  .cfg-label { display: block; flex: none; width: 54px; font-size: 12px; @apply text-text-muted; }
+  .cfg-more { padding-inline: 16px; }
+}
+@media (max-width: 640px) {
   .cfg-frame { width: auto; margin-inline: 16px; }
-  .cfg-cover { padding: 22px 0 18px; }
-  .cfg-cover h1 { font-size: 24px; }
-  .cfg-cover p { font-size: 13px; }
-  .cfg-cover .alpine-view { right: -25px; height: 105px; top: 0; mask-image: linear-gradient(black 63%, transparent 100%); }
-  .cfg-cover::after {
-    content: ''; position: absolute; inset: 0;
-    background: linear-gradient(to right,#eaf3ff 32%, #eaf3ffc9 54%, transparent 74%), linear-gradient(to top,#eaf3ff 30%, transparent 56%);
-  }
-  .cfg-cover .cfg-frame { z-index: 1; }
-  .cfg-search { height: 46px; width: 100%; padding: 0 12px; margin-top: 16px; gap: 10px; }
-  .cfg-search input { font-size: 16px; }
-  .cfg-body { display: block; padding-block: 14px; }
-  .cfg-body aside { position: static; max-height: none; overflow: visible; }
-  .cfg-filters { @apply no-scrollbar flex gap-2 overflow-x-auto p-0 bg-transparent shadow-none border-none rounded-none; }
-  .cfg-filters button { @apply bg-white border border-border w-auto shrink-0; padding: 8px 12px; gap: 6px; }
-  .cfg-filters button[aria-pressed="true"] { @apply border-accent-border; }
-  .cfg-info { display: flex; flex-wrap: wrap; gap: 4px 16px; padding: 10px 0 12px; font-size: 12px; }
-  .cfg-info p + p { margin: 0; }
-  .cfg-info p { gap: 5px; }
-  .cfg-group-heading { padding: 13px 16px; }
-  .cfg-group-heading h2 { font-size: 16px; }
+  .cfg-page h1 { font-size: 30px; }
+  .cfg-cover { padding: 20px 0 26px; }
+  .cfg-cover p { font-size: 13px; white-space: nowrap; }
+  .cfg-hills { top: 0; bottom: auto; width: 43%; height: 104px; }
+  .cfg-cover .cfg-search { width: 100%; }
+  .cfg-search { height: 48px; margin-top: 14px; padding: 0 16px; }
+  .cfg-body { padding-block: 18px 28px; }
+  .cfg-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px 13px; }
+  .cfg-tile { padding: 10px 6px 12px; border-radius: 24px; }
+  .cfg-tile .cfg-icon { width: 62%; }
+  .cfg-tile-name { margin-top: 4px; font-size: 19px; }
+  .cfg-head { flex-wrap: wrap; gap: 10px 12px; }
+  .cfg-head .cfg-icon { width: 64px; }
+  .cfg-page .cfg-title h1 { font-size: 27px; }
+  .cfg-head .cfg-search { width: 100%; height: 48px; }
+  .cfg-retired { padding: 8px 14px; }
+  .cfg-retired-note { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cfg-tile, .cfg-row, .cfg-chevron { transition: none; }
+  .cfg-tile:hover .cfg-icon { animation: none; }
 }

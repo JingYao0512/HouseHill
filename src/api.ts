@@ -293,6 +293,8 @@ export interface ConfigPreview {
   product_version?: string;
   references_checked?: boolean;
   reference_warnings?: { slug: string; title: string; key: string; matches: number }[];
+  /** 新檔案裡還沒有分類的項目（完整位置） */
+  unsorted?: string[];
   filename: string;
   size: number;
   sheets: SheetCount[];
@@ -324,13 +326,30 @@ export async function exportConfig(revision?: string) {
   return new File([await res.arrayBuffer()], 'XRESTAConfig.xlsx', {type: res.headers.get('Content-Type') ?? ''});
 }
 
-// 設定指引的分頁排序：所有登入者可讀；只有 admin 可改。
-// 回傳的永遠是目前活頁簿的完整分頁清單（已排序者在前，新分頁接在後）。
-export const fetchConfigSheetOrder = (signal?: AbortSignal) =>
-  api.get<{ sheet_order: string[]; product_version?: string }>('/api/config/sheet-order', signal);
+// 設定指引的兩層分類：所有登入者可讀，只有 admin 可改。
+// 分類和 Excel 分開保存，重新上傳不會遺失；沒有歸屬的項目在 unsorted（尚未分類）。
+export interface ConfigCategory {
+  id: string;
+  name: string;
+  note: string;
+  subs: { id: string; name: string }[];
+}
 
-export const saveConfigSheetOrder = (sheet_order: string[]) =>
-  api.put<{ sheet_order: string[] }>('/api/config/sheet-order', { sheet_order });
+export interface ConfigCategories {
+  /** 依首頁方塊的順序；最後兩個固定是 retired（已廢除）與 unsorted（尚未分類） */
+  categories: ConfigCategory[];
+  /** 每個設定項目一筆，順序就是第三層的顯示順序；path 是軟體介面裡的選單位置 */
+  placements: { uid: string; category: string; sub: string; path: string }[];
+  product_version?: string;
+}
+
+export const fetchConfigCategories = (signal?: AbortSignal) =>
+  api.get<ConfigCategories>('/api/config/categories', signal);
+
+/** 一次改一件事：移動項目、設定選單位置，或調整第一層方塊的順序。回傳改完的完整分類。 */
+export const changeConfigCategories = (
+  change: { uids: string[]; category: string; sub: string } | { uids: string[]; path: string } | { order: string[] }
+) => api.patch<ConfigCategories>('/api/config/categories', change);
 
 export type Severity = 'critical' | 'high' | 'medium' | 'low';
 export type IssueStatus = 'open' | 'in-progress' | 'resolved';

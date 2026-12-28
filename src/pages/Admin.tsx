@@ -21,7 +21,7 @@ import { useIsMobile } from '../hooks/useMediaQuery';
 import ConfigUploadPanel from '../components/ConfigUploadPanel';
 import RequirementImportPanel from '../components/RequirementImportPanel';
 import RequirementAssigneesPanel from '../components/RequirementAssigneesPanel';
-import ConfigSheetOrderPanel from '../components/ConfigSheetOrderPanel';
+import ConfigCategoriesPanel from '../components/ConfigCategoriesPanel';
 import { AiAccessPanel, LoginLogPanel } from '../components/AdminAccessPanels';
 
 const ROLE_OPTIONS: Role[] = ['user', 'manager', 'admin'];
@@ -33,7 +33,7 @@ interface Props {
   onOpenRequirements: () => void;
 }
 
-type SubPage = 'users' | 'requests' | 'logins' | 'ai' | 'config' | 'config-order' | 'assignees' | 'req-import';
+type SubPage = 'users' | 'requests' | 'logins' | 'ai' | 'config' | 'config-categories' | 'assignees' | 'req-import';
 
 const SUB_PAGES: { id: SubPage; label: string; short: string }[] = [
   { id: 'users', label: '使用者管理', short: '使用者' },
@@ -41,7 +41,7 @@ const SUB_PAGES: { id: SubPage; label: string; short: string }[] = [
   { id: 'logins', label: '登入紀錄', short: '登入紀錄' },
   { id: 'ai', label: 'AI 權限', short: 'AI 權限' },
   { id: 'config', label: '設定檔上傳', short: '設定檔' },
-  { id: 'config-order', label: '設定指引排序', short: '排序' },
+  { id: 'config-categories', label: '設定分類', short: '設定分類' },
   { id: 'assignees', label: '負責人名單', short: '負責人' },
   { id: 'req-import', label: '需求匯入', short: '需求匯入' },
 ];
@@ -654,7 +654,7 @@ function AdminDesktop({ onLogout, onBack, onOpenRequirements }: Props) {
         {subPage === 'logins' && <LoginLogPanel />}
         {subPage === 'ai' && <AiAccessPanel />}
         {subPage === 'config' && <ConfigUploadPanel />}
-        {subPage === 'config-order' && <ConfigSheetOrderPanel />}
+        {subPage === 'config-categories' && <ConfigCategoriesPanel />}
         {subPage === 'assignees' && <RequirementAssigneesPanel />}
         {subPage === 'req-import' && (
           <RequirementImportPanel onOpenRequirements={onOpenRequirements} />
@@ -734,7 +734,7 @@ function AdminMobile({ onLogout, onBack, onOpenRequirements }: Props) {
         {subPage === 'logins' && <LoginLogPanel />}
         {subPage === 'ai' && <AiAccessPanel />}
         {subPage === 'config' && <ConfigUploadPanel />}
-        {subPage === 'config-order' && <ConfigSheetOrderPanel />}
+        {subPage === 'config-categories' && <ConfigCategoriesPanel />}
         {subPage === 'assignees' && <RequirementAssigneesPanel />}
         {subPage === 'req-import' && (
           <RequirementImportPanel onOpenRequirements={onOpenRequirements} />

@@ -1,5 +1,5 @@
-import { fetchArticles, fetchConfig, fetchIssues, fetchRequirements, fetchVersions, requirementTitle } from './api';
-import { flatten } from './parameters';
+import { fetchArticles, fetchConfig, fetchConfigCategories, fetchIssues, fetchRequirements, fetchVersions, requirementTitle } from './api';
+import { arrange } from './parameters';
 import { regionOf, softwareOf } from './tokens';
 
 export const scopes = {
@@ -16,10 +16,15 @@ type Entry = {
 type Group = { page: Scope; entries: Entry[]; failed?: boolean };
 
 const sources: Record<Scope, (s: AbortSignal) => Promise<Entry[]>> = {
-  config: async s => flatten(await fetchConfig(s)).map(p => ({
-    id: p.uid, title: p.key, detail: p.uid,
-    fields: { 位置: p.uid, 說明: p.description, 選項: p.options, 預設值: p.default },
-  })),
+  config: async s => {
+    // 分類讀不到時仍可搜尋，只是不顯示分類
+    const [book, categories] = await Promise.all([fetchConfig(s), fetchConfigCategories(s).catch(() => null)]);
+    const named = Array.isArray(categories?.categories);
+    return arrange(book, categories).items.map(p => ({
+      id: p.uid, title: p.key, detail: named ? `${p.place} · ${p.uid}` : p.uid,
+      fields: { 位置: p.uid, 分類: named ? p.place : '', 說明: p.description, 選項: p.options, 預設值: p.default },
+    }));
+  },
   troubleshooting: async s => (await fetchArticles({index: true}, s)).map(a => ({
     id: a.slug, title: a.title, detail: a.category || a.slug,
     fields: { 標籤: a.tags.join(' '), 設定: a.related_config_keys.join(' '), 文章: a.search_text || a.snippet, 檔名: a.slug },
@@ -76,7 +81,7 @@ export function findResults(groups: Group[], query: string) {
         const exact = entry.title.toLowerCase() === term || entry.id.toLowerCase() === term;
         const rank = exact ? (term === q ? 0 : 1) : label === '名稱' ? 2 : 3;
         const start = Math.max(0, value!.toLowerCase().indexOf(term) - 28);
-        const excerpt = label === '名稱' || value === entry.detail ? '' :
+        const excerpt = label === '名稱' || entry.detail.includes(value!) ? '' :
           (start ? '…' : '') + value!.slice(start, start + 96);
         return [{ ...entry, term, label, excerpt, rank }];
       }
