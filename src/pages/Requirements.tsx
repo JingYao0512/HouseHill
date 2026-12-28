@@ -2,7 +2,7 @@ import { RequirementIssues } from '../components/IssueLinks';
 import { useRecordDetail } from '../hooks/useHashRoute';
 import { useViewState } from '../hooks/useViewState';
 import MissingDetail from '../components/MissingDetail';
-import { useCallback, useState, useMemo, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, useMemo, type ReactNode } from 'react';
 import { TopBar } from '../components/TopBar';
 import { NavHeader } from '../components/NavHeader';
 import { MobileNav } from '../components/MobileNav';
@@ -346,123 +346,143 @@ const matchRegion = (r: Requirement, f: RegionFilter) =>
 
 // ── Sorting ──────────────────────────────────────────────────────────
 
-type SortKey = 'priority' | 'submitted' | 'due' | 'updated';
+type SortKey = 'software' | 'region' | 'priority' | 'desired' | 'due' | 'submitted' | 'updated';
 type SortDir = 'asc' | 'desc';
+interface SortState { key: SortKey; dir: SortDir }
 
 const SORT_LABEL: Record<SortKey, string> = {
+  software: '產品',
+  region: '區域',
   priority: '急迫性',
-  submitted: '提出日期',
+  desired: '希望完成日',
   due: '預計完成日',
+  submitted: '提出日期',
   updated: '更新日期',
 };
 const SORT_KEYS = Object.keys(SORT_LABEL) as SortKey[];
-const PRIORITY_RANK: Record<Priority, number> = { high: 3, medium: 2, low: 1 };
+/** 未排程的需求都沒有預計完成日，不提供這個排序 */
+const UNSCHEDULED_SORT_KEYS = SORT_KEYS.filter((k) => k !== 'due');
 
-// 方向標籤依排序欄位而異（優先序講高低，完成日講早晚，其餘講新舊）。
-const dirLabel = (key: SortKey, dir: SortDir) => {
-  if (key === 'priority') return dir === 'desc' ? '高 → 低' : '低 → 高';
-  if (key === 'due') return dir === 'asc' ? '早 → 晚' : '晚 → 早';
-  return dir === 'desc' ? '新 → 舊' : '舊 → 新';
+// 換欄位時的起始方向：急迫性先看高的、完成日先看早的、其餘日期先看新的
+const FIRST_DIR: Record<SortKey, SortDir> = {
+  software: 'asc', region: 'asc', priority: 'desc', desired: 'asc', due: 'asc', submitted: 'desc', updated: 'desc',
 };
 
-const dateOf = (r: Requirement, key: Exclude<SortKey, 'priority'>) =>
-  key === 'submitted' ? r.submitted_date : key === 'due' ? r.due_date : r.updated_at;
+// 產品、區域依左側篩選的順序；急迫性由低到高
+const RANKS: Partial<Record<SortKey, readonly string[]>> = {
+  software: SOFTWARE_ORDER,
+  region: REGION_ORDER,
+  priority: [...PRIORITY_ORDER].reverse(),
+};
 
-/** 依欄位排序；未填日期的一律排最後，不受升冪/降冪影響。 */
-function sortReqs(list: Requirement[], key: SortKey, dir: SortDir): Requirement[] {
+/** 「第一個 → 最後一個」，例如 Human → Viewer */
+const ends = (names: string[]): Record<SortDir, string> => {
+  const [first, last] = [names[0], names[names.length - 1]];
+  return { asc: `${first} → ${last}`, desc: `${last} → ${first}` };
+};
+const DIR_LABEL: Record<SortKey, Record<SortDir, string>> = {
+  software: ends(SOFTWARE_ORDER.map((s) => softwareStyle[s].label)),
+  region: ends(REGION_ORDER.map((r) => regionLabel[r])),
+  priority: { asc: '低 → 高', desc: '高 → 低' },
+  desired: { asc: '早 → 晚', desc: '晚 → 早' },
+  due: { asc: '早 → 晚', desc: '晚 → 早' },
+  submitted: { asc: '舊 → 新', desc: '新 → 舊' },
+  updated: { asc: '舊 → 新', desc: '新 → 舊' },
+};
+
+/** 排序值；空字串代表未填或未指定 */
+function sortValue(r: Requirement, key: SortKey): string {
+  const field = { software: r.software, region: r.region, priority: r.priority, desired: r.desired_date,
+    due: r.due_date, submitted: r.submitted_date, updated: r.updated_at }[key] || '';
+  const ranks = RANKS[key];
+  if (!ranks) return field; // 日期為 YYYY-MM-DD、updated_at 為 ISO 8601，皆可字典序比較
+  const rank = ranks.indexOf(field);
+  return rank < 0 ? '' : String(rank);
+}
+
+/** 依欄位排序；未填的一律排最後，不受方向影響。同值時保留傳入的順序。 */
+function sortReqs(list: Requirement[], { key, dir }: SortState): Requirement[] {
   const sign = dir === 'asc' ? 1 : -1;
   return [...list].sort((a, b) => {
-    if (key === 'priority') {
-      const d = (PRIORITY_RANK[a.priority] ?? 0) - (PRIORITY_RANK[b.priority] ?? 0);
-      // 同優先序時，以最近更新者優先
-      return d !== 0 ? d * sign : (b.updated_at || '').localeCompare(a.updated_at || '');
-    }
-    const av = dateOf(a, key);
-    const bv = dateOf(b, key);
-    if (!av && !bv) return 0;
-    if (!av) return 1;
-    if (!bv) return -1;
-    // 日期為 YYYY-MM-DD、updated_at 為 ISO 8601，皆可字典序比較
+    const av = sortValue(a, key);
+    const bv = sortValue(b, key);
+    if (!av || !bv) return Number(!av) - Number(!bv);
     return av.localeCompare(bv) * sign;
   });
 }
 
+const byUpdated = (a: Requirement, b: Requirement) => (b.updated_at || '').localeCompare(a.updated_at || '');
+
+/** 欄位標題與下拉選單共用的排序狀態：選同一欄反轉方向，換欄位用該欄的起始方向 */
+function useSort(name: string, initial: SortKey) {
+  const [sort, setSort] = useViewState<SortState>(name, { key: initial, dir: FIRST_DIR[initial] });
+  const onSort = (key: SortKey) =>
+    setSort((s) => ({ key, dir: s.key !== key ? FIRST_DIR[key] : s.dir === 'asc' ? 'desc' : 'asc' }));
+  return [sort, onSort] as const;
+}
+
 function SortControl({
-  sortKey,
-  sortDir,
-  onKey,
-  onDir,
+  sort,
+  onSort,
+  keys = SORT_KEYS,
   compact = false,
 }: {
-  sortKey: SortKey;
-  sortDir: SortDir;
-  onKey: (k: SortKey) => void;
-  onDir: (d: SortDir) => void;
+  sort: SortState;
+  onSort: (key: SortKey) => void;
+  keys?: SortKey[];
   compact?: boolean;
 }) {
   const size = compact ? 'text-[11px]' : 'text-xs';
   return (
     <div className="flex items-center gap-1.5">
       <select
-        value={sortKey}
-        onChange={(e) => {
-          const k = e.target.value as SortKey;
-          onKey(k);
-          // 預計完成日通常想看「最近要到期的」，切換時預設早 → 晚
-          if (k === 'due') onDir('asc');
-        }}
+        value={sort.key}
+        onChange={(e) => onSort(e.target.value as SortKey)}
         aria-label="排序依據"
         className={`${size} font-semibold text-text-sec rounded-[6px] bg-white outline-none cursor-pointer ${
           compact ? 'px-1.5 py-1' : 'px-2 py-1'
         }`}
         style={{ border: `1px solid ${T.border}` }}
       >
-        {SORT_KEYS.map((k) => (
+        {keys.map((k) => (
           <option key={k} value={k}>
             排序：{SORT_LABEL[k]}
           </option>
         ))}
       </select>
       <button
-        onClick={() => onDir(sortDir === 'asc' ? 'desc' : 'asc')}
+        onClick={() => onSort(sort.key)}
         title="切換排序方向"
         className={`${size} font-semibold text-text-sec rounded-[6px] bg-white cursor-pointer whitespace-nowrap ${
           compact ? 'px-1.5 py-1' : 'px-2 py-1'
         }`}
         style={{ border: `1px solid ${T.border}` }}
       >
-        {sortDir === 'desc' ? '↓' : '↑'} {dirLabel(sortKey, sortDir)}
+        {sort.dir === 'desc' ? '↓' : '↑'} {DIR_LABEL[sort.key][sort.dir]}
       </button>
     </div>
   );
 }
 
-// ── Views：行程表 / 未排程 / 全部 ────────────────────────────────────
+// ── Views：行程表 / 未排程 / 全部 / 停止 / 無法執行 ───────────────────
 
-type View = 'schedule' | 'unscheduled' | 'all';
+/** 單一清單的檢視；停止與無法執行直接用進度值當檢視名稱 */
+type ListView = 'all' | 'on-hold' | 'rejected';
+type View = 'schedule' | 'unscheduled' | ListView;
+const isListView = (v: View): v is ListView => v !== 'schedule' && v !== 'unscheduled';
 
 const VIEW_LABEL: Record<View, string> = {
   schedule: '行程表',
   unscheduled: '未排程',
   all: '全部需求',
+  'on-hold': reqmtStatusStyle['on-hold'].label,
+  rejected: reqmtStatusStyle.rejected.label,
 };
 const VIEWS = Object.keys(VIEW_LABEL) as View[];
 
-/** 未排程清單的順序：急迫性高 → 低，其次希望完成日早的在前（未填排最後），再其次最近更新 */
-function sortUnscheduled(list: Requirement[]): Requirement[] {
-  return [...list].sort((a, b) => {
-    const p = (PRIORITY_RANK[b.priority] ?? 0) - (PRIORITY_RANK[a.priority] ?? 0);
-    if (p !== 0) return p;
-    const ad = a.desired_date || '';
-    const bd = b.desired_date || '';
-    if (ad !== bd) {
-      if (!ad) return 1;
-      if (!bd) return -1;
-      return ad.localeCompare(bd);
-    }
-    return (b.updated_at || '').localeCompare(a.updated_at || '');
-  });
-}
+/** 未排程清單的基本順序：急迫性高 → 低，其次希望完成日早的在前（未填排最後），再其次最近更新 */
+const sortUnscheduled = (list: Requirement[]) =>
+  sortReqs(sortReqs([...list].sort(byUpdated), { key: 'desired', dir: 'asc' }), { key: 'priority', dir: 'desc' });
 
 function usePreference<T extends string>(name: string, choices: readonly T[], fallback: T) {
   const key = 'hh-requirements-' + name + '-' + auth.getUsername();
@@ -483,8 +503,43 @@ function useRequirementView(reqs: Requirement[]) {
   return usePreference('view', VIEWS, hasSchedule ? 'schedule' : reqs.some(isUnscheduled) ? 'unscheduled' : 'all');
 }
 
-function RequirementTable({ rows, onSelect, onSchedule }: {
+const TABLE_COLUMNS: [label: string, key?: SortKey][] = [
+  ['需求摘要'], ['需求來源'], ['產品', 'software'], ['區域', 'region'], ['急迫性', 'priority'], ['負責人'],
+  ['希望完成日', 'desired'], ['預計完成日', 'due'], ['進度'],
+];
+
+/** 可排序的欄位標題：目前排序的欄顯示 ↑ 或 ↓，其餘以淡色 ↑↓ 表示可以點選 */
+function SortHeader({ label, sortKey, sort, onSort }: {
+  label: string;
+  sortKey: SortKey;
+  sort: SortState;
+  onSort: (key: SortKey) => void;
+}) {
+  const active = sort.key === sortKey;
+  const next = active ? (sort.dir === 'asc' ? 'desc' : 'asc') : FIRST_DIR[sortKey];
+  return (
+    <th className="p-0" aria-sort={active ? (sort.dir === 'asc' ? 'ascending' : 'descending') : 'none'}>
+      <button
+        type="button"
+        onClick={() => onSort(sortKey)}
+        title={`依${label}排序：${DIR_LABEL[sortKey][next]}`}
+        className="w-full flex items-center gap-1 py-3 px-2 font-bold text-left bg-transparent border-0 cursor-pointer hover:text-accent"
+        style={{ color: active ? T.accent : 'inherit' }}
+      >
+        {label}
+        <span aria-hidden className="w-[18px] text-[11px]" style={{ color: active ? T.accent : T.textMuted }}>
+          {active ? (sort.dir === 'asc' ? '↑' : '↓') : '↑↓'}
+        </span>
+      </button>
+    </th>
+  );
+}
+
+function RequirementTable({ rows, sort, onSort, sortKeys = SORT_KEYS, onSelect, onSchedule }: {
   rows: Requirement[];
+  sort: SortState;
+  onSort: (key: SortKey) => void;
+  sortKeys?: SortKey[];
   onSelect: (req: Requirement) => void;
   onSchedule?: (req: Requirement) => void;
 }) {
@@ -492,9 +547,12 @@ function RequirementTable({ rows, onSelect, onSchedule }: {
     <div className="overflow-x-auto bg-white border border-border rounded-xl">
       <table className="text-xs w-full whitespace-nowrap text-left" aria-label="需求列表">
         <thead className="bg-slate-100 text-text-sec">
-          <tr>{['需求摘要', '產品', '區域', '急迫性', '負責人', '希望完成日', '預計完成日', '進度',
-            ...(onSchedule ? ['操作'] : [])].map(label =>
-            <th className="py-3 px-2" key={label}>{label}</th>)}</tr>
+          <tr>
+            {TABLE_COLUMNS.map(([label, key]) => key && sortKeys.includes(key)
+              ? <SortHeader key={label} label={label} sortKey={key} sort={sort} onSort={onSort} />
+              : <th className="py-3 px-2" key={label}>{label}</th>)}
+            {onSchedule && <th className="py-3 px-2">操作</th>}
+          </tr>
         </thead>
         <tbody>
           {rows.map(req => {
@@ -502,11 +560,12 @@ function RequirementTable({ rows, onSelect, onSchedule }: {
             const priority = priStyle[req.priority] ?? priStyle.medium;
             return <tr key={req.id} onClick={() => onSelect(req)}
               className="border-t border-border cursor-pointer hover:bg-blue-50 [&>td]:p-2">
-              <td className="min-w-[180px] max-w-[340px]">
+              <td className="min-w-[180px] max-w-[220px] min-[1400px]:max-w-[340px]">
                 <button className="block w-full text-left text-[13px] font-semibold text-text truncate hover:underline"
                   title={req.content}>{requirementTitle(req)}</button>
                 {req.dev_id && <span className="text-text-muted">{req.dev_id}</span>}
               </td>
+              <td className="truncate max-w-[140px]" title={req.requester}>{req.requester || '—'}</td>
               <td>{softwareOf(req.software)?.label || '未指定'}</td>
               <td>{regionOf(req.region) || '未指定'}</td>
               <td style={{color: priority.color}} className="font-bold">{priority.label}</td>
@@ -537,6 +596,12 @@ function ViewTabs({
   counts: Record<View, number>;
   compact?: boolean;
 }) {
+  // 手機放不下所有分頁，列可以左右滑動；選中的分頁要留在看得見的位置
+  const activeRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    // 要用大括號：新版 Chrome 的 scrollIntoView 回傳 Promise，直接回傳會被 React 當成清理函式而整頁出錯
+    activeRef.current?.scrollIntoView?.({ block: 'nearest', inline: 'center' });
+  }, [view]);
   return (
     <div
       className="inline-flex rounded-[10px] p-[3px] flex-shrink-0"
@@ -548,6 +613,7 @@ function ViewTabs({
         return (
           <button
             key={v}
+            ref={active ? activeRef : undefined}
             role="tab"
             aria-selected={active}
             onClick={() => onView(v)}
@@ -587,7 +653,7 @@ function ShowDoneToggle({
   );
 }
 
-const UNSCHEDULED_NOTE = '依急迫性與希望完成日排序。已停止的項目可在「全部需求」依進度查看。';
+const UNSCHEDULED_NOTE = '急迫性相同時，希望完成日較早的在前。已停止的項目在「停止」分頁。';
 
 // ── Desktop ──────────────────────────────────────────────────────────
 
@@ -601,8 +667,8 @@ function RequirementsDesktop({
   const [regionF, setRegionF] = useViewState<RegionFilter>('region', 'all');
   const [overdueOnly, setOverdueOnly] = useViewState('overdue', false);
   const [query, setQuery] = useViewState('query', '');
-  const [sortKey, setSortKey] = useViewState<SortKey>('sort', 'updated');
-  const [sortDir, setSortDir] = useViewState<SortDir>('direction', 'desc');
+  const [sort, onSort] = useSort('sort', 'updated');
+  const [waitingSort, onWaitingSort] = useSort('unscheduledSort', 'priority');
   const { data, loading, error, reload } = list;
   const reqs = data ?? [];
   const { selected, setSelected, back, missing } = useRecordDetail('requirements', reqs);
@@ -633,7 +699,7 @@ function RequirementsDesktop({
     [reqs, overdueCount]
   );
 
-  // 軟體／區域／急迫性／搜尋對三個檢視都生效；進度與「只看逾期」只用在「全部需求」
+  // 軟體／區域／急迫性／搜尋對所有檢視都生效；進度與「只看逾期」只用在「全部需求」
   const base = useMemo(() => {
     let list = reqs;
     if (owner === 'mine') list = list.filter(r => r.created_by === auth.getUsername());
@@ -652,19 +718,29 @@ function RequirementsDesktop({
     () => base.filter((r) => isScheduled(r) && (showDone || r.status !== 'done')),
     [base, showDone]
   );
-  const unscheduled = useMemo(() => sortUnscheduled(base.filter(isUnscheduled)), [base]);
-  const allList = useMemo(() => {
+  const unscheduled = useMemo(
+    () => sortReqs(sortUnscheduled(base.filter(isUnscheduled)), waitingSort),
+    [base, waitingSort]
+  );
+  const lists = useMemo((): Record<ListView, Requirement[]> => {
     const today = todayStr();
     let list = base;
     if (statusF !== 'all') list = list.filter((r) => r.status === statusF);
     if (overdueOnly) list = list.filter((r) => isOverdue(r, today));
-    return sortReqs(list, sortKey, sortDir);
-  }, [base, statusF, overdueOnly, sortKey, sortDir]);
+    const sorted = (items: Requirement[]) => sortReqs([...items].sort(byUpdated), sort);
+    return {
+      all: sorted(list),
+      'on-hold': sorted(base.filter((r) => r.status === 'on-hold')),
+      rejected: sorted(base.filter((r) => r.status === 'rejected')),
+    };
+  }, [base, statusF, overdueOnly, sort]);
 
   const counts: Record<View, number> = {
     schedule: scheduled.length,
     unscheduled: unscheduled.length,
-    all: allList.length,
+    all: lists.all.length,
+    'on-hold': lists['on-hold'].length,
+    rejected: lists.rejected.length,
   };
 
   const handleSearch = (q: string) => {
@@ -862,13 +938,9 @@ function RequirementsDesktop({
                         <ShowDoneToggle checked={showDone} onChange={setShowDone} />
                       </>
                     )}
-                    {view === 'all' && (
-                      <SortControl
-                        sortKey={sortKey}
-                        sortDir={sortDir}
-                        onKey={setSortKey}
-                        onDir={setSortDir}
-                      />
+                    {isListView(view) && <SortControl sort={sort} onSort={onSort} />}
+                    {view === 'unscheduled' && (
+                      <SortControl sort={waitingSort} onSort={onWaitingSort} keys={UNSCHEDULED_SORT_KEYS} />
                     )}
                   </div>
                 </div>
@@ -891,6 +963,7 @@ function RequirementsDesktop({
                     <>
                       <div className="text-xs text-text-muted mb-3">{UNSCHEDULED_NOTE}</div>
                       {layout === '表格' ? <RequirementTable rows={unscheduled} onSelect={setSelected}
+                        sort={waitingSort} onSort={onWaitingSort} sortKeys={UNSCHEDULED_SORT_KEYS}
                         onSchedule={isManager ? req => setModal({ mode: 'edit', req, focusDue: true }) : undefined} />
                         : unscheduled.map((req) => (
                         <RequirementCard
@@ -907,15 +980,22 @@ function RequirementsDesktop({
                     </>
                   ))}
 
-                {view === 'all' &&
-                  (allList.length === 0 ? (
-                    <EmptyState
-                      title={reqs.length ? '沒有符合篩選條件的需求' : '目前沒有需求'}
-                      hint={reqs.length ? '請調整篩選條件或關鍵字。' : '可由右上角「提出需求」開始。'}
-                    />
+                {isListView(view) &&
+                  (lists[view].length === 0 ? (
+                    view !== 'all' ? (
+                      <EmptyState
+                        title={`沒有${VIEW_LABEL[view]}的需求`}
+                        hint={filtering ? '此篩選條件下沒有資料。' : `進度改為「${VIEW_LABEL[view]}」的需求會出現在這裡。`}
+                      />
+                    ) : (
+                      <EmptyState
+                        title={reqs.length ? '沒有符合篩選條件的需求' : '目前沒有需求'}
+                        hint={reqs.length ? '請調整篩選條件或關鍵字。' : '可由右上角「提出需求」開始。'}
+                      />
+                    )
                   ) : (
-                    layout === '表格' ? <RequirementTable rows={allList} onSelect={setSelected} /> :
-                    allList.map((req) => (
+                    layout === '表格' ? <RequirementTable rows={lists[view]} onSelect={setSelected} sort={sort} onSort={onSort} /> :
+                    lists[view].map((req) => (
                       <RequirementCard key={req.id} req={req} onClick={() => setSelected(req)} />
                     ))
                   ))}
@@ -940,8 +1020,8 @@ function RequirementsMobile({
   const [statusF, setStatusF] = useViewState<'all' | ReqStatus | 'overdue'>('mobileStatus', 'all');
   const [softwareF, setSoftwareF] = useViewState<SoftwareFilter>('software', 'all');
   const [regionF, setRegionF] = useViewState<RegionFilter>('region', 'all');
-  const [sortKey, setSortKey] = useViewState<SortKey>('sort', 'updated');
-  const [sortDir, setSortDir] = useViewState<SortDir>('direction', 'desc');
+  const [sort, onSort] = useSort('sort', 'updated');
+  const [waitingSort, onWaitingSort] = useSort('unscheduledSort', 'priority');
   const [priorityF, setPriorityF] = useViewState<'all' | Priority>('priority', 'all');
   const [searchOpen, setSearchOpen] = useState(false);
   const { data, loading, error, reload } = list;
@@ -957,19 +1037,29 @@ function RequirementsMobile({
     () => base.filter((r) => isScheduled(r) && (showDone || r.status !== 'done')),
     [base, showDone]
   );
-  const unscheduled = useMemo(() => sortUnscheduled(base.filter(isUnscheduled)), [base]);
-  const allList = useMemo(() => {
+  const unscheduled = useMemo(
+    () => sortReqs(sortUnscheduled(base.filter(isUnscheduled)), waitingSort),
+    [base, waitingSort]
+  );
+  const lists = useMemo((): Record<ListView, Requirement[]> => {
     const today = todayStr();
     let list = base;
     if (statusF === 'overdue') list = list.filter((r) => isOverdue(r, today));
     else if (statusF !== 'all') list = list.filter((r) => r.status === statusF);
-    return sortReqs(list, sortKey, sortDir);
-  }, [base, statusF, sortKey, sortDir]);
+    const sorted = (items: Requirement[]) => sortReqs([...items].sort(byUpdated), sort);
+    return {
+      all: sorted(list),
+      'on-hold': sorted(base.filter((r) => r.status === 'on-hold')),
+      rejected: sorted(base.filter((r) => r.status === 'rejected')),
+    };
+  }, [base, statusF, sort]);
 
   const counts: Record<View, number> = {
     schedule: scheduled.length,
     unscheduled: unscheduled.length,
-    all: allList.length,
+    all: lists.all.length,
+    'on-hold': lists['on-hold'].length,
+    rejected: lists.rejected.length,
   };
 
   const renderResult = {
@@ -1040,7 +1130,7 @@ function RequirementsMobile({
             </button>
           </div>
           <main className="flex-1 overflow-y-auto px-3.5 pt-3 pb-20">
-            {/* 篩選列：軟體、區域、急迫性對三個檢視都生效；進度與排序只用在「全部需求」 */}
+            {/* 篩選列：軟體、區域、急迫性對所有檢視都生效；進度只用在「全部需求」 */}
             <div className="flex items-center gap-1.5 mb-3 flex-wrap">
               <select
                 value={softwareF}
@@ -1076,30 +1166,25 @@ function RequirementsMobile({
               )}
               {view === 'schedule' && <ShowDoneToggle checked={showDone} onChange={setShowDone} />}
               {view === 'all' && (
-                <>
-                  <select
-                    value={statusF}
-                    onChange={(e) => setStatusF(e.target.value as typeof statusF)}
-                    aria-label="進度"
-                    className={MOBILE_SELECT_CLS}
-                    style={{ border: `1px solid ${T.border}` }}
-                  >
-                    <option value="all">進度：全部</option>
-                    {STATUS_ORDER.map((s) => (
-                      <option key={s} value={s}>
-                        進度：{reqmtStatusStyle[s].label}
-                      </option>
-                    ))}
-                    <option value="overdue">只看逾期</option>
-                  </select>
-                  <SortControl
-                    sortKey={sortKey}
-                    sortDir={sortDir}
-                    onKey={setSortKey}
-                    onDir={setSortDir}
-                    compact
-                  />
-                </>
+                <select
+                  value={statusF}
+                  onChange={(e) => setStatusF(e.target.value as typeof statusF)}
+                  aria-label="進度"
+                  className={MOBILE_SELECT_CLS}
+                  style={{ border: `1px solid ${T.border}` }}
+                >
+                  <option value="all">進度：全部</option>
+                  {STATUS_ORDER.map((s) => (
+                    <option key={s} value={s}>
+                      進度：{reqmtStatusStyle[s].label}
+                    </option>
+                  ))}
+                  <option value="overdue">只看逾期</option>
+                </select>
+              )}
+              {isListView(view) && <SortControl sort={sort} onSort={onSort} compact />}
+              {view === 'unscheduled' && (
+                <SortControl sort={waitingSort} onSort={onWaitingSort} keys={UNSCHEDULED_SORT_KEYS} compact />
               )}
             </div>
             {loading && <LoadingState />}
@@ -1132,16 +1217,21 @@ function RequirementsMobile({
               ))}
             {!loading &&
               !error &&
-              view === 'all' &&
-              (allList.length === 0 ? (
-                <EmptyState
-                  title={reqs.length ? '沒有符合篩選條件的需求' : '目前沒有需求'}
-                  hint={
-                    !reqs.length ? '尚無需求資料。' : '此篩選下沒有資料。'
-                  }
-                />
+              isListView(view) &&
+              (lists[view].length === 0 ? (
+                view !== 'all' ? (
+                  <EmptyState title={`沒有${VIEW_LABEL[view]}的需求`}
+                    hint={softwareF !== 'all' || regionF !== 'all' || priorityF !== 'all' ? '此篩選條件下沒有資料。' : `進度改為「${VIEW_LABEL[view]}」的需求會出現在這裡。`} />
+                ) : (
+                  <EmptyState
+                    title={reqs.length ? '沒有符合篩選條件的需求' : '目前沒有需求'}
+                    hint={
+                      !reqs.length ? '尚無需求資料。' : '此篩選下沒有資料。'
+                    }
+                  />
+                )
               ) : (
-                allList.map((req) => (
+                lists[view].map((req) => (
                   <RequirementCard key={req.id} req={req} onClick={() => setSelected(req)} dense />
                 ))
               ))}

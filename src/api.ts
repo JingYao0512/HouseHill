@@ -679,7 +679,7 @@ export interface ImportRow {
   /** 以下三欄只有週次表會帶入 */
   requester?: string;
   software_version?: string;
-  due_date?: string;
+  desired_date?: string;
 }
 
 export interface ImportWarning {

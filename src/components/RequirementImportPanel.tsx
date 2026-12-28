@@ -86,7 +86,7 @@ function RowMeta({ row }: { row: ImportRow }) {
           row.software_version && `軟體版本 ${row.software_version}`,
           row.target_version && `發布版本 ${row.target_version}`,
           row.dev_id,
-          row.due_date && `預計完成 ${row.due_date}`,
+          row.desired_date && `希望完成 ${row.desired_date}`,
         ]
           .filter(Boolean)
           .join(' · ')}
