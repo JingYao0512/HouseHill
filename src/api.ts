@@ -674,6 +674,12 @@ export interface ImportRow {
   submitted_date: string;
   target_version: string;
   dev_id: string;
+  /** 軟體的判斷依據：sheet 分頁名稱；其餘只出現在週次表，可在預覽修改 */
+  software_from?: 'sheet' | 'text' | 'guess' | 'unknown' | 'manual';
+  /** 以下三欄只有週次表會帶入 */
+  requester?: string;
+  software_version?: string;
+  due_date?: string;
 }
 
 export interface ImportWarning {
@@ -704,7 +710,7 @@ export interface RequirementImportReport {
   /** 列層級提示：未知進度（→未評估）、日期無法解析、檔案內重複…… */
   warnings: ImportWarning[];
   /** 分頁層級提示：分頁名稱不是已知軟體、找不到表頭……（整頁略過） */
-  notes: { sheet: string; message: string; unknown?: boolean; mappable?: boolean; skipped: number }[];
+  notes: { sheet: string; message: string; unknown?: boolean; mappable?: boolean; old_week?: boolean; skipped: number }[];
 }
 
 export interface RequirementImportResult {
@@ -715,17 +721,23 @@ export interface RequirementImportResult {
   skipped_rows: number;
 }
 
-export const previewRequirementImport = (file: File, mapping: Record<string, string>) => {
+/** rowSoftware：週次表中由管理員選擇軟體的列 {ref: 軟體} */
+export const previewRequirementImport = (
+  file: File, mapping: Record<string, string>, rowSoftware: Record<string, string> = {}
+) => {
   const fd = fileForm(file);
   fd.append('sheet_map', JSON.stringify(mapping));
+  fd.append('row_software', JSON.stringify(rowSoftware));
   return sendForm<RequirementImportReport>('POST', '/api/requirements/import/preview', fd);
 };
 
 export const commitRequirementImport = (
-  file: File, includeRefs: string[], mapping: Record<string, string>, newRefs: string[]
+  file: File, includeRefs: string[], mapping: Record<string, string>, newRefs: string[],
+  rowSoftware: Record<string, string> = {}
 ) => {
   const fd = fileForm(file);
   fd.append('sheet_map', JSON.stringify(mapping));
+  fd.append('row_software', JSON.stringify(rowSoftware));
   fd.append('approved', JSON.stringify([...newRefs, ...includeRefs]));
   includeRefs.forEach(ref => fd.append('include_ref', ref));
   return sendForm<RequirementImportResult>('POST', '/api/requirements/import', fd);
