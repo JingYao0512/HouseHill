@@ -376,31 +376,41 @@ const REQ_STATUS_STYLE: Record<AccountRequest['status'], { color: string; bg: st
   rejected: { color: T.red, bg: T.redBg, border: T.redBorder, label: '已拒絕' },
 };
 
-/** 帳號申請審核：核准時需指定初始密碼與角色，並一併建立帳號。 */
+/** 帳號申請審核：核准時選擇角色並建立帳號，密碼沿用申請人自己設定的。 */
 function RequestsPanel({ desktop }: { desktop: boolean }) {
   const { data, loading, error, reload } = useApi<AccountRequest[]>(
     (signal) => fetchAccountRequests('', signal),
     []
   );
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [role, setRole] = useState<Role>('user');
   const [busy, setBusy] = useState(false);
+
+  const select = (id: string | null) => {
+    setSelectedId(id);
+    setRole('user');
+  };
 
   const requests = data ?? [];
   const selected = requests.find((r) => r.id === selectedId) ?? null;
 
   const approve = async (req: AccountRequest) => {
-    const pw = prompt(`為「${req.username}」設定初始密碼（至少 8 字元）：`);
-    if (!pw) return;
-    if (pw.length < 8) {
-      alert('密碼必須至少 8 字元');
-      return;
+    let pw = '';
+    if (req.has_password) {
+      if (!window.confirm(`確定核准「${req.username}」為${roleStyle[role].label}？\n請先確認是本人申請的，核准後對方就能登入。`)) return;
+    } else {
+      pw = prompt(`這筆申請沒有設定密碼。請為「${req.username}」設定初始密碼（至少 8 字元）：`) ?? '';
+      if (!pw) return;
+      if (pw.length < 8) {
+        alert('密碼必須至少 8 字元');
+        return;
+      }
     }
-    const asManager = window.confirm('要給予「開發者」權限嗎？\n確定＝開發者，取消＝使用者');
     setBusy(true);
     try {
-      await approveAccountRequest(req.id, pw, asManager ? 'manager' : 'user');
+      await approveAccountRequest(req.id, role, pw);
       alert(`已核准並建立帳號「${req.username}」`);
-      setSelectedId(null);
+      select(null);
       reload();
     } catch (e) {
       alert(`核准失敗：${e instanceof ApiError ? e.message : (e as Error).message}`);
@@ -414,7 +424,7 @@ function RequestsPanel({ desktop }: { desktop: boolean }) {
     setBusy(true);
     try {
       await rejectAccountRequest(req.id);
-      setSelectedId(null);
+      select(null);
       reload();
     } catch (e) {
       alert(`拒絕失敗：${e instanceof ApiError ? e.message : (e as Error).message}`);
@@ -440,7 +450,7 @@ function RequestsPanel({ desktop }: { desktop: boolean }) {
     return (
       <button
         key={r.id}
-        onClick={() => setSelectedId(active ? null : r.id)}
+        onClick={() => select(active ? null : r.id)}
         className="w-full text-left cursor-pointer"
         style={{
           background: active ? T.accentBg : T.surface,
@@ -485,17 +495,17 @@ function RequestsPanel({ desktop }: { desktop: boolean }) {
       <div className="text-[15px] font-bold text-text mb-3">{r.name || r.username}</div>
       {(
         [
-          ['使用者名稱', r.username],
+          ['帳號', r.username],
+          ['申請時間', r.created_at ? r.created_at.slice(0, 10) : ''],
           ['電子信箱', r.email],
           ['所屬單位', r.dept],
           ['職稱', r.title],
-          ['申請時間', r.created_at ? r.created_at.slice(0, 10) : ''],
           ['審核者', r.reviewed_by],
-        ] as [string, string][]
-      ).map(([k, v]) => (
+        ] as [string, string | undefined][]
+      ).filter(([, v]) => v).map(([k, v]) => (
         <div key={k} className="flex gap-3 text-[13px] mb-1.5">
           <span style={{ color: T.textMuted, width: 72, flexShrink: 0 }}>{k}</span>
-          <span className="text-text break-all">{v || '—'}</span>
+          <span className="text-text break-all">{v}</span>
         </div>
       ))}
       {r.reason && (
@@ -513,7 +523,20 @@ function RequestsPanel({ desktop }: { desktop: boolean }) {
         </div>
       )}
       {r.status === 'pending' && (
-        <div className="flex gap-2 mt-4">
+        <div className="flex flex-wrap items-center gap-2 mt-4">
+          <label className="flex items-center gap-2 text-[13px]" style={{ color: T.textMuted }}>
+            角色
+            <select
+              value={role}
+              onChange={(e) => setRole(e.target.value as Role)}
+              className="px-2.5 py-2 rounded-[8px] text-[13px] font-semibold bg-white cursor-pointer text-text"
+              style={{ border: `1px solid ${T.border}` }}
+            >
+              {(['user', 'manager'] as const).map((id) => (
+                <option key={id} value={id}>{roleStyle[id].label}</option>
+              ))}
+            </select>
+          </label>
           <button
             onClick={() => approve(r)}
             disabled={busy}

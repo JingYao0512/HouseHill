@@ -1,9 +1,10 @@
 import { AlpineView } from '../components/AlpineView';
 import { Brand, SymbolIcon } from '../components/Brand';
+import RegisterPanel from '../components/RegisterPanel';
 import { useState } from 'react';
 import { T } from '../tokens';
 import { useIsMobile } from '../hooks/useMediaQuery';
-import { auth, login as apiLogin, registerAccount, ApiError, type Role } from '../api';
+import { auth, login as apiLogin, ApiError, type Role } from '../api';
 
 interface Props {
   onLogin: (role: Role) => void;
@@ -51,57 +52,10 @@ function useLoginForm(onLogin: (role: Role) => void) {
   return { username, setUsername, password, setPassword, submitting, error, submit };
 }
 
-const registerFields = [
-  { label: '姓名', ph: '王大明', span: 1, mono: false, name: 'name' },
-  { label: '使用者名稱', ph: 'wang.daming', span: 1, mono: true, name: 'username' },
-  { label: '電子信箱', ph: 'user@hospital.com', span: 2, mono: false, name: 'email' },
-  { label: '所屬單位', ph: '放射科', span: 1, mono: false, name: 'dept' },
-  { label: '職稱', ph: '放射科醫師', span: 1, mono: false, name: 'title' },
-  { label: '申請原因', ph: '需要查閱 XRESTA 軟體設定指引', span: 2, mono: false, area: true, name: 'reason' },
-] as const;
-
-type RegisterFieldName = (typeof registerFields)[number]['name'];
-
-/** 申請帳號：送出後由管理員在後台審核（POST /api/auth/register）。 */
-function useRegisterForm(onDone: () => void) {
-  const [values, setValues] = useState<Record<RegisterFieldName, string>>({
-    name: '',
-    username: '',
-    email: '',
-    dept: '',
-    title: '',
-    reason: '',
-  });
-  const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  const set = (k: RegisterFieldName, v: string) => setValues((p) => ({ ...p, [k]: v }));
-
-  const submit = async () => {
-    if (!values.name.trim() || !values.username.trim()) {
-      setError('請填寫姓名與使用者名稱');
-      return;
-    }
-    setSubmitting(true);
-    setError(null);
-    try {
-      await registerAccount(values);
-      onDone();
-    } catch (e) {
-      setError(e instanceof ApiError ? e.message : '送出失敗，請稍後再試');
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
-  return { values, set, submitting, error, submit };
-}
-
 function LoginDesktop({ onLogin, notice }: Props) {
   const [tab, setTab] = useState<'login' | 'register'>('login');
   const [step, setStep] = useState<1 | 2>(1);
   const f = useLoginForm(onLogin);
-  const reg = useRegisterForm(() => setStep(2));
 
   return (
     <div className="hh-login w-full h-full overflow-y-auto bg-bg font-sans grid place-items-center p-6">
@@ -219,103 +173,15 @@ function LoginDesktop({ onLogin, notice }: Props) {
                 </span>
               </p>
             </form>
-          ) : step === 1 ? (
-            <>
-              <div className="mb-6">
-                <div className="text-[22px] font-extrabold text-text tracking-[-0.4px] mb-1.5">
-                  申請帳號
-                </div>
-                <div className="text-[13px] text-text-muted">
-                  送出後由管理員審核，請記下申請的使用者名稱。
-                </div>
-              </div>
-              <div
-                className="rounded-[8px] px-3.5 py-2.5 mb-5 text-xs flex gap-2 items-start"
-                style={{ background: '#f0f9ff', border: '1px solid #bae6fd', color: '#0369a1' }}
-              >
-                <span className="flex-shrink-0">ⓘ</span>
-                <span>
-                  帳號僅限醫療院所內部人員使用。若要查詢進度，請聯絡管理員。
-                </span>
-              </div>
-              <div className="grid grid-cols-2 gap-x-4">
-                {registerFields.map((field) => (
-                  <div
-                    key={field.name}
-                    className="mb-3.5"
-                    style={{ gridColumn: field.span === 2 ? '1 / -1' : 'auto' }}
-                  >
-                    <label className="block text-xs font-semibold text-text-sec mb-1">
-                      {field.label}
-                    </label>
-                    {'area' in field && field.area ? (
-                      <textarea
-                        value={reg.values[field.name]}
-                        onChange={(e) => reg.set(field.name, e.target.value)}
-                        className="w-full px-3.5 py-2.5 rounded-[8px] text-[13px] outline-none resize-none h-[72px]"
-                        style={{ border: `1.5px solid ${T.border}`, background: '#fafafa' }}
-                        placeholder={field.ph}
-                      />
-                    ) : (
-                      <input
-                        value={reg.values[field.name]}
-                        onChange={(e) => reg.set(field.name, e.target.value)}
-                        className={`w-full px-3.5 py-2.5 rounded-[8px] text-[13px] outline-none ${field.mono ? 'font-mono' : ''
-                          }`}
-                        style={{ border: `1.5px solid ${T.border}`, background: '#fafafa' }}
-                        placeholder={field.ph}
-                      />
-                    )}
-                  </div>
-                ))}
-              </div>
-              {reg.error && (
-                <div
-                  className="rounded-[8px] px-3 py-2 mb-2 text-xs"
-                  style={{ background: T.redBg, border: `1px solid ${T.redBorder}`, color: T.red }}
-                >
-                  {reg.error}
-                </div>
-              )}
-              <div className="flex gap-2.5 mt-1">
-                <button
-                  onClick={() => setTab('login')}
-                  className="px-6 py-2.5 bg-white text-text-sec rounded-[10px] text-[13px] font-semibold cursor-pointer"
-                  style={{ border: `1px solid ${T.border}` }}
-                >
-                  取消
-                </button>
-                <button
-                  onClick={reg.submit}
-                  disabled={reg.submitting}
-                  className="flex-1 py-3 bg-accent hover:bg-accent-strong transition-colors text-white border-0 rounded-[10px] text-sm font-bold cursor-pointer disabled:opacity-60"
-                >
-                  {reg.submitting ? '送出中…' : '送出申請'}
-                </button>
-              </div>
-            </>
           ) : (
-            <div className="text-center py-10">
-              <div
-                className="w-16 h-16 rounded-full bg-green-bg mx-auto mb-5 flex items-center justify-center text-[28px]"
-                style={{ border: `2px solid ${T.greenBorder}` }}
-              >
-                ✓
-              </div>
-              <div className="text-xl font-extrabold text-text mb-2">申請已送出</div>
-              <div className="text-sm text-text-muted leading-[1.7] max-w-[320px] mx-auto mb-7">
-                請聯絡管理員，提供使用者名稱以確認審核結果與登入方式。
-              </div>
-              <button
-                onClick={() => {
-                  setTab('login');
-                  setStep(1);
-                }}
-                className="px-8 py-2.5 bg-accent hover:bg-accent-strong transition-colors text-white border-0 rounded-[10px] text-sm font-bold cursor-pointer"
-              >
-                返回登入
-              </button>
-            </div>
+            <RegisterPanel
+              done={step === 2}
+              onDone={() => setStep(2)}
+              onBack={() => {
+                setTab('login');
+                setStep(1);
+              }}
+            />
           )}
         </div>
       </div>
@@ -327,7 +193,6 @@ function LoginMobile({ onLogin, notice }: Props) {
   const [tab, setTab] = useState<'login' | 'register'>('login');
   const [step, setStep] = useState<1 | 2>(1);
   const f = useLoginForm(onLogin);
-  const reg = useRegisterForm(() => setStep(2));
 
   return (
     <div className="hh-login h-full relative overflow-hidden bg-[#eaf3ff] font-sans">
@@ -417,87 +282,16 @@ function LoginMobile({ onLogin, notice }: Props) {
                   {f.submitting ? '登入中…' : '登入'}
                 </button>
               </form>
-            ) : step === 1 ? (
-              <>
-                <div
-                  className="rounded-lg px-3 py-2 mb-3.5 text-xs leading-relaxed"
-                  style={{ background: '#f0f9ff', border: '1px solid #bae6fd', color: '#0369a1' }}
-                >
-                  送出後由管理員審核，請記下申請的使用者名稱。
-                </div>
-                {(
-                  [
-                    { label: '姓名', ph: '王大明', name: 'name' },
-                    { label: '使用者名稱', ph: 'wang.daming', mono: true, name: 'username' },
-                    { label: '電子信箱', ph: 'user@hospital.com', name: 'email' },
-                    { label: '所屬單位', ph: '放射科', name: 'dept' },
-                    { label: '職稱', ph: '放射科醫師', name: 'title' },
-                  ] as const
-                ).map((field) => (
-                  <div key={field.label} className="mb-3">
-                    <label className="block text-xs font-semibold text-text-sec mb-1">
-                      {field.label}
-                    </label>
-                    <input
-                      value={reg.values[field.name]}
-                      onChange={(e) => reg.set(field.name, e.target.value)}
-                      className={`w-full px-3.5 py-2.5 rounded-lg text-[15px] outline-none ${'mono' in field && field.mono ? 'font-mono' : ''
-                        }`}
-                      style={{ border: `1.5px solid ${T.border}`, background: '#fafafa' }}
-                      placeholder={field.ph}
-                    />
-                  </div>
-                ))}
-                <div className="mb-3.5">
-                  <label className="block text-xs font-semibold text-text-sec mb-1">
-                    申請原因
-                  </label>
-                  <textarea
-                    value={reg.values.reason}
-                    onChange={(e) => reg.set('reason', e.target.value)}
-                    className="w-full px-3.5 py-2.5 rounded-lg text-[15px] outline-none resize-none h-[72px]"
-                    style={{ border: `1.5px solid ${T.border}`, background: '#fafafa' }}
-                    placeholder="請簡述申請原因"
-                  />
-                </div>
-                {reg.error && (
-                  <div
-                    className="rounded-[8px] px-3 py-2 mb-2 text-xs"
-                    style={{ background: T.redBg, border: `1px solid ${T.redBorder}`, color: T.red }}
-                  >
-                    {reg.error}
-                  </div>
-                )}
-                <button
-                  onClick={reg.submit}
-                  disabled={reg.submitting}
-                  className="w-full py-3.5 bg-accent hover:bg-accent-strong transition-colors text-white border-0 rounded-[10px] text-[15px] font-bold cursor-pointer disabled:opacity-60"
-                >
-                  {reg.submitting ? '送出中…' : '送出申請'}
-                </button>
-              </>
             ) : (
-              <div className="text-center pt-5 pb-2">
-                <div
-                  className="w-14 h-14 rounded-full bg-green-bg mx-auto mb-4 flex items-center justify-center text-2xl"
-                  style={{ border: `2px solid ${T.greenBorder}` }}
-                >
-                  ✓
-                </div>
-                <div className="text-[17px] font-extrabold text-text mb-2">申請已送出</div>
-                <div className="text-[13px] text-text-muted leading-[1.7] mb-5">
-                  請聯絡管理員，提供使用者名稱以確認審核結果與登入方式。
-                </div>
-                <button
-                  onClick={() => {
-                    setTab('login');
-                    setStep(1);
-                  }}
-                  className="w-full py-3 bg-accent hover:bg-accent-strong transition-colors text-white border-0 rounded-[10px] text-sm font-bold cursor-pointer"
-                >
-                  返回登入
-                </button>
-              </div>
+              <RegisterPanel
+                compact
+                done={step === 2}
+                onDone={() => setStep(2)}
+                onBack={() => {
+                  setTab('login');
+                  setStep(1);
+                }}
+              />
             )}
           </div>
         </div>

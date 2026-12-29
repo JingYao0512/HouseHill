@@ -975,12 +975,16 @@ export const setAiAccess = (username: string, change: AiAccessChange) =>
 
 export interface AccountRequest {
   id: string;
+  /** 核准後成為這個帳號的暱稱 */
   name: string;
   username: string;
-  email: string;
-  dept: string;
-  title: string;
-  reason: string;
+  /** 申請人是否已自己設定密碼；改版前的申請沒有，核准時由管理員設定 */
+  has_password?: boolean;
+  // 以下只有改版前的申請才有
+  email?: string;
+  dept?: string;
+  title?: string;
+  reason?: string;
   status: 'pending' | 'approved' | 'rejected';
   created_at: string;
   reviewed_at: string;
@@ -990,10 +994,7 @@ export interface AccountRequest {
 export interface RegisterInput {
   name: string;
   username: string;
-  email?: string;
-  dept?: string;
-  title?: string;
-  reason?: string;
+  password: string;
 }
 
 /** 公開端點（未登入可用）。帳號已存在或已有待審申請時後端回 202，不透露帳號是否存在。 */
@@ -1006,7 +1007,8 @@ export const fetchAccountRequests = (status = '', signal?: AbortSignal) =>
     signal
   );
 
-export const approveAccountRequest = (id: string, password: string, role: Role = 'user') =>
+/** password 只用於改版前沒有設定密碼的申請；其他申請沿用申請人自己的密碼 */
+export const approveAccountRequest = (id: string, role: Role, password = '') =>
   api.post<UserInfo>(`/api/users/requests/${encodeURIComponent(id)}/approve`, { password, role });
 
 export const rejectAccountRequest = (id: string) =>
