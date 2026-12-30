@@ -1,7 +1,10 @@
 {
-  // Cloudflare Workers：只提供 dist/ 的靜態檔案，沒有 Worker 程式。
+  // Cloudflare Workers：dist/ 的靜態檔案，加上把 /api/* 轉給後端的 worker/index.ts。
   // name 必須和 Cloudflare 後台的 Worker 名稱相同，否則自動部署會失敗。
+  // 密鑰 HOUSEHILL_RELAY_KEY 設定在 Cloudflare 後台，不可寫在這裡（這個檔案會進 git）。
   "name": "househill",
+  "main": "worker/index.ts",
   "compatibility_date": "2026-12-28",
-  "assets": { "directory": "./dist" }
+  "assets": { "directory": "./dist", "binding": "ASSETS", "run_worker_first": ["/api/*"] },
+  "vars": { "BACKEND_URL": "https://househill.de.r.appspot.com" }
 }

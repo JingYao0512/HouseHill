@@ -18,5 +18,5 @@
     "esModuleInterop": true,
     "allowSyntheticDefaultImports": true
   },
-  "include": ["src", "tests"]
+  "include": ["src", "tests", "worker"]
 }

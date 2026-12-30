@@ -1,5 +1,6 @@
 import { defineConfig, loadEnv, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
+import { resolveApiBase } from './apiBase';
 
 // Replaces %API_BASE% in index.html with the resolved backend URL so the
 // CSP `connect-src` directive matches whatever Vite is actually pointing at.
@@ -15,14 +16,12 @@ const cspInjector = (apiBase: string): Plugin => ({
 // and at the domain root (Cloudflare). Safe because routing is hash-based:
 // the page itself is always served from the same path.
 export default defineConfig(({ mode }) => {
-  const env = loadEnv(mode, process.cwd(), '');
-  const apiBase =
-    process.env.VITE_API_BASE_URL ||
-    env.VITE_API_BASE_URL ||
-    'https://househill.de.r.appspot.com';
+  const apiBase = resolveApiBase(loadEnv(mode, process.cwd(), ''));
 
   return {
     plugins: [react(), cspInjector(apiBase)],
+    // api.ts and the CSP must always agree on the address
+    define: { 'import.meta.env.VITE_API_BASE_URL': JSON.stringify(apiBase) },
     base: './',
     server: {
       port: 5173,

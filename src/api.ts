@@ -3,7 +3,8 @@
  *
  * Configure the backend URL with VITE_API_BASE_URL at build/dev time
  * (e.g. `VITE_API_BASE_URL=http://192.168.1.10:5000 npm run dev`).
- * Falls back to `http://localhost:5000` for local development.
+ * An empty value means "same address as this page": on Cloudflare the Worker
+ * relays /api/* to the backend (see apiBase.ts and worker/index.ts).
  */
 
 // Production default: the public App Engine backend. Override locally with
