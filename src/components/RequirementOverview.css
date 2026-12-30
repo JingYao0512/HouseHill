@@ -1,0 +1,124 @@
+/* 需求總覽：卡通風格的世界地圖。t 格子表面、s 側面與邊框，依需求多寡由淺到深。 */
+.rmap { --cute: Huninn, 'PingFang TC', 'Microsoft JhengHei UI', 'Microsoft JhengHei', sans-serif; --ink: #2c3b66; font-size: 14px; line-height: 1.6; font-synthesis-weight: none; font-variant-numeric: tabular-nums; @apply text-text; }
+.rmap [data-level='none'] { --t: #f1f4ee; --s: #c3d3d6; }
+.rmap [data-level='0'] { --t: #fffaf0; --s: #d8c9a4; }
+.rmap [data-level='1'] { --t: #ffe2a0; --s: #dba94a; }
+.rmap [data-level='2'] { --t: #ffbf5e; --s: #cc8322; }
+.rmap [data-level='3'] { --t: #ee8f35; --s: #ab5512; }
+.rmap [data-level='4'] { --t: #b95412; --s: #7f3506; }
+.rmap [data-level='unset'] { --t: #cbd5e1; --s: #cbd5e1; }
+
+.rmap-grid { display: grid; grid-template-columns: minmax(0, 1fr) clamp(300px, 24%, 380px); gap: 18px; }
+.rmap h2 { font: 20px/1.4 var(--cute); outline: none; }
+
+/* ── 地圖 ── */
+.rmap-map { display: flex; flex-direction: column; background: #d3edff; border: 3px solid var(--ink); border-radius: 24px; box-shadow: 0 6px 0 var(--ink); overflow: hidden; }
+.rmap-map h2 { padding: 14px 20px 0; font-size: 26px; line-height: 1.35; }
+.rmap-map h2 b { font: 800 30px/1 Inter, sans-serif; letter-spacing: -.02em; }
+.rmap-map > p { padding: 0 20px; @apply text-text-sec; }
+.rmap-map > p button { @apply text-accent-strong font-semibold underline underline-offset-[3px]; }
+.rmap-sea { position: relative; width: calc(100% - 28px); max-width: 1000px; margin: 8px auto 0; }
+.rmap-world { display: block; width: 100%; overflow: visible; }
+.rmap-side { fill: var(--s); stroke: var(--s); stroke-width: 2.6; stroke-linejoin: round; }
+.rmap-gap { fill: var(--s); }
+.rmap-top { fill: var(--t); stroke: var(--t); stroke-width: 1.6; stroke-linejoin: round; }
+.rmap-region { cursor: pointer; transition: opacity .25s; }
+.rmap-region * { transition: fill .25s, stroke .25s; }
+.rmap-up { transition: transform .22s cubic-bezier(.2, 1.4, .5, 1); }
+.rmap-region[data-hot] .rmap-up { transform: translateY(-4px); }
+.rmap-dim .rmap-region:not([data-on]) { opacity: .5; }
+.rmap-link { pointer-events: none; }
+.rmap-link path { stroke: var(--ink); stroke-width: 2.4; stroke-linecap: round; }
+.rmap-link circle { fill: var(--ink); }
+.rmap-pin {
+  position: absolute; transform: translate(-50%, -50%); display: flex; align-items: center; gap: 7px;
+  height: 34px; padding: 2px 6px 2px 13px; background: #fff; color: var(--ink);
+  border: 2.5px solid var(--ink); border-radius: 99px; box-shadow: 0 3px 0 var(--ink);
+  font: 16px/1 var(--cute); white-space: nowrap; transition: background .15s;
+}
+.rmap-pin b { display: grid; place-items: center; min-width: 25px; height: 23px; padding: 0 6px; border-radius: 99px; background: var(--t); font: 800 14px/1 Inter, sans-serif; @apply text-text; }
+.rmap-pin[data-level='4'] b { color: #fff; }
+.rmap-pin:is(:hover, [data-hot]) { background: #fff6dc; }
+.rmap-pin[aria-pressed='true'] { background: var(--ink); color: #fff; }
+.rmap-whale, .rmap-boat { position: absolute; pointer-events: none; fill: none; }
+.rmap-whale { width: 14%; left: 61%; top: 69%; }
+.rmap-boat { width: 7%; left: 58%; top: 25%; }
+.rmap-key { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; margin-top: auto; padding: 10px 20px 14px; font-size: 13px; @apply text-text-sec; }
+.rmap-key span { display: flex; align-items: center; gap: 6px; }
+.rmap-key i { width: 17px; height: 15px; border-radius: 5px; background: var(--t); border: 2px solid var(--s); }
+
+/* ── 右側：各區域數量／單一區域 ── */
+.rmap-panel, .rmap-table { background: #fff; border: 3px solid #cfdcf0; border-radius: 24px; }
+.rmap-panel { display: flex; flex-direction: column; padding: 16px 18px; scroll-margin: 12px; }
+.rmap-rank button { display: grid; grid-template-columns: 1fr auto; gap: 3px 8px; width: calc(100% + 16px); margin-inline: -8px; padding: 7px 8px; border-radius: 12px; text-align: left; }
+.rmap-rank button:hover, .rmap-urgent button:hover { @apply bg-accent-bg; }
+.rmap-rank b { font-size: 16px; font-weight: 800; line-height: 1.4; }
+.rmap-rank small { margin-left: 7px; font-size: 12px; @apply text-red font-semibold; }
+.rmap-track { grid-column: 1 / -1; height: 12px; }
+.rmap-track i { display: block; height: 100%; min-width: 12px; background: var(--t); border: 2px solid var(--s); border-radius: 99px; transition: width .35s; }
+.rmap-rank [data-place='unset'] { @apply text-text-sec; }
+.rmap-rank li:has([data-place='unset']) { margin-top: 6px; padding-top: 6px; border-top: 2px dashed theme('colors.border'); }
+.rmap-back { align-self: flex-start; margin: -4px 0 4px -6px; padding: 2px 8px; border-radius: 99px; font-size: 13px; @apply text-accent-strong font-semibold hover:bg-accent-bg; }
+.rmap-total { display: flex; align-items: baseline; gap: 10px; }
+.rmap .rmap-total h2 { font-size: 30px; }
+.rmap-total b { margin-left: auto; font: 800 44px/1 Inter, sans-serif; letter-spacing: -.04em; }
+.rmap-total span, .rmap-empty { @apply text-text-sec; }
+.rmap-empty { padding: 20px 0; }
+.rmap-tags { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 12px; }
+.rmap-tags li { padding: 1px 10px; border: 1px solid; border-radius: 99px; font-size: 13px; font-weight: 600; }
+.rmap-product { display: grid; grid-template-columns: 52px 1fr 26px; align-items: center; gap: 8px; font-size: 13px; }
+.rmap-product i { height: 8px; min-width: 3px; border-radius: 0 4px 4px 0; background: #4a73c6; }
+.rmap-product b { text-align: right; }
+.rmap-panel h3 { margin-top: 12px; font-size: 13px; @apply text-text-muted font-semibold; }
+.rmap-urgent { margin: 0 -8px 12px; }
+.rmap-urgent li + li { border-top: 1px solid theme('colors.border'); }
+.rmap-urgent button { display: flex; align-items: baseline; gap: 9px; width: 100%; padding: 7px 8px; line-height: 1.45; text-align: left; }
+.rmap-urgent em { flex: none; padding: 0 6px; border-radius: 6px; font-size: 12px; font-style: normal; font-weight: 700; }
+.rmap-urgent span { flex: 1; min-width: 0; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+.rmap-urgent small { flex: none; font-size: 12px; @apply text-red font-semibold; }
+.rmap-all { margin-top: auto; padding: 9px; border-radius: 99px; font-weight: 700; @apply bg-primary text-white; }
+
+/* ── 表格 ── */
+.rmap-table { margin-top: 24px; padding: 14px 18px 8px; overflow-x: auto; }
+.rmap-table table { width: 100%; border-collapse: collapse; }
+.rmap-table :is(th, td) { padding: 8px 10px; text-align: right; border-bottom: 1px solid theme('colors.border'); }
+.rmap-table thead th { font-size: 12px; white-space: nowrap; @apply text-text-muted font-semibold; }
+.rmap-table th:first-child { padding-left: 0; text-align: left; white-space: nowrap; }
+.rmap-table tbody tr:last-child > * { border: 0; }
+.rmap-table tbody button { font-weight: 600; }
+.rmap-table tbody button:hover { @apply text-accent underline underline-offset-[3px]; }
+.rmap-table tr[data-on] { @apply bg-accent-bg; }
+.rmap-table td:nth-last-child(2) { font-weight: 800; }
+.rmap-table .rmap-zero { font-weight: 400; @apply text-text-muted; }
+.rmap-table .rmap-late { @apply text-red font-semibold; }
+
+@media (max-width: 1140px) {
+  .rmap-grid { grid-template-columns: minmax(0, 1fr); gap: 24px; }
+}
+@media (max-width: 767px) {
+  .rmap-map h2 { padding: 12px 14px 0; font-size: 21px; }
+  .rmap-map h2 b { font-size: 25px; }
+  .rmap-map > p { padding: 0 14px; font-size: 13px; }
+  .rmap-sea { width: calc(100% - 16px); margin: 18px auto 6px; }
+  .rmap-pin { height: 27px; padding: 0 3px 0 8px; gap: 4px; font-size: 13px; border-width: 2px; }
+  /* 標籤小，點擊範圍往外擴大 */
+  .rmap-pin::after { content: ''; position: absolute; inset: -8px -4px; }
+  .rmap-pin b { min-width: 20px; height: 19px; padding: 0 4px; font-size: 12px; }
+  .rmap-whale { width: 16%; left: 64%; top: 80%; }
+  .rmap-boat { display: none; }
+  .rmap-key { padding: 8px 14px 12px; gap: 5px 11px; font-size: 12px; }
+  .rmap-table { padding: 12px 14px 4px; }
+  .rmap-table :is(th, td) { padding: 8px 4px; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .rmap-region { animation: rmap-rise .55s cubic-bezier(.2, 1.3, .5, 1) var(--d) backwards; }
+  .rmap-pin, .rmap-link { animation: rmap-fade .35s calc(var(--d) + .3s) backwards; }
+  .rmap-whale { animation: rmap-bob 5s ease-in-out infinite; }
+  .rmap-boat { animation: rmap-bob 4s ease-in-out infinite reverse; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .rmap * { transition: none; }
+}
+@keyframes rmap-rise { from { transform: translateY(16px); opacity: 0; } }
+@keyframes rmap-fade { from { opacity: 0; } }
+@keyframes rmap-bob { 50% { transform: translateY(-5px) rotate(1.5deg); } }

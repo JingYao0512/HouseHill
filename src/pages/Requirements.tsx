@@ -42,11 +42,13 @@ import type { PageId } from '../types';
 import { useIsMobile } from '../hooks/useMediaQuery';
 import RequirementSchedule, {
   todayStr,
+  isActive,
   isOverdue,
   isScheduled,
   isUnscheduled,
   lateDays,
 } from '../components/RequirementSchedule';
+import RequirementOverview, { ScopeToggle, type OverviewScope } from '../components/RequirementOverview';
 import RequirementFormModal from '../components/RequirementFormModal';
 import { RequirementFollowUp, RequirementTrialDialog } from '../components/RequirementTrial';
 import { PRIORITY_ORDER, REGION_ORDER, SOFTWARE_ORDER, STATUS_ORDER } from '../components/RequirementFields';
@@ -71,6 +73,8 @@ interface PageProps extends Props {
 
 type SoftwareFilter = 'all' | Software | 'unset';
 type RegionFilter = 'all' | Region | 'unset';
+/** active＝未完成（未評估與進行中），和總覽的計算範圍相同 */
+type StatusFilter = 'all' | 'active' | ReqStatus;
 
 const formatDate = (iso: string) => (iso ? iso.slice(0, 10) : '');
 
@@ -345,6 +349,9 @@ const matchSoftware = (r: Requirement, f: SoftwareFilter) =>
 const matchRegion = (r: Requirement, f: RegionFilter) =>
   f === 'all' ? true : f === 'unset' ? !regionOf(r.region) : r.region === f;
 
+const matchStatus = (r: Requirement, f: StatusFilter) =>
+  f === 'all' ? true : f === 'active' ? isActive(r) : r.status === f;
+
 // ── Sorting ──────────────────────────────────────────────────────────
 
 type SortKey = 'software' | 'region' | 'priority' | 'desired' | 'due' | 'submitted' | 'updated';
@@ -465,14 +472,17 @@ function SortControl({
   );
 }
 
-// ── Views：行程表 / 未排程 / 全部 / 停止 / 無法執行 ───────────────────
+// ── Views：總覽 / 行程表 / 未排程 / 全部 / 停止 / 無法執行 ───────────────────
 
 /** 單一清單的檢視；停止與無法執行直接用進度值當檢視名稱 */
 type ListView = 'all' | 'on-hold' | 'rejected';
-type View = 'schedule' | 'unscheduled' | ListView;
-const isListView = (v: View): v is ListView => v !== 'schedule' && v !== 'unscheduled';
+type View = 'overview' | 'schedule' | 'unscheduled' | ListView;
+const isListView = (v: View): v is ListView => v === 'all' || v === 'on-hold' || v === 'rejected';
+/** 分頁上的筆數；總覽不顯示 */
+type ViewCounts = Record<Exclude<View, 'overview'>, number>;
 
 const VIEW_LABEL: Record<View, string> = {
+  overview: '總覽',
   schedule: '行程表',
   unscheduled: '未排程',
   all: '全部需求',
@@ -594,7 +604,7 @@ function ViewTabs({
 }: {
   view: View;
   onView: (v: View) => void;
-  counts: Record<View, number>;
+  counts: ViewCounts;
   compact?: boolean;
 }) {
   // 手機放不下所有分頁，列可以左右滑動；選中的分頁要留在看得見的位置
@@ -626,12 +636,14 @@ function ViewTabs({
             }}
           >
             {VIEW_LABEL[v]}
-            <span
-              className="ml-1.5 text-[11px] font-bold"
-              style={{ color: active ? T.accent : T.textMuted }}
-            >
-              {counts[v]}
-            </span>
+            {v !== 'overview' && (
+              <span
+                className="ml-1.5 text-[11px] font-bold"
+                style={{ color: active ? T.accent : T.textMuted }}
+              >
+                {counts[v]}
+              </span>
+            )}
           </button>
         );
       })}
@@ -654,6 +666,12 @@ function ShowDoneToggle({
   );
 }
 
+/** 從總覽切到清單時從頭看起 */
+const scrollToTop = () => {
+  const main = document.querySelector('main');
+  if (main) main.scrollTop = 0;
+};
+
 const UNSCHEDULED_NOTE = '急迫性相同時，希望完成日較早的在前。已停止的項目在「停止」分頁。';
 
 // ── Desktop ──────────────────────────────────────────────────────────
@@ -662,7 +680,8 @@ function RequirementsDesktop({
   onNav, onLogout, isAdmin, isManager, onAdminClick, list, view, setView, setModal, onTrial,
 }: PageProps) {
   const [showDone, setShowDone] = useViewState('showDone', false);
-  const [statusF, setStatusF] = useViewState<'all' | ReqStatus>('status', 'all');
+  const [statusF, setStatusF] = useViewState<StatusFilter>('status', 'all');
+  const [scope, setScope] = useViewState<OverviewScope>('overviewScope', 'active');
   const [priorityF, setPriorityF] = useViewState<'all' | Priority>('priority', 'all');
   const [softwareF, setSoftwareF] = useViewState<SoftwareFilter>('software', 'all');
   const [regionF, setRegionF] = useViewState<RegionFilter>('region', 'all');
@@ -701,7 +720,8 @@ function RequirementsDesktop({
   );
 
   // 軟體／區域／急迫性／搜尋對所有檢視都生效；進度與「只看逾期」只用在「全部需求」
-  const base = useMemo(() => {
+  // 總覽要同時看到每個區域，所以區域另外篩選
+  const anyRegion = useMemo(() => {
     let list = reqs;
     if (owner === 'mine') list = list.filter(r => r.created_by === auth.getUsername());
     if (owner === 'unassigned') list = list.filter(r => !r.assignee);
@@ -709,11 +729,11 @@ function RequirementsDesktop({
     if (owner === 'assigned') list = list.filter(r => !!r.assignee && [auth.getUsername(), nickname].includes(r.assignee));
     if (priorityF !== 'all') list = list.filter((r) => r.priority === priorityF);
     if (softwareF !== 'all') list = list.filter((r) => matchSoftware(r, softwareF));
-    if (regionF !== 'all') list = list.filter((r) => matchRegion(r, regionF));
     const q = query.trim();
     if (q) list = list.filter((r) => matchReq(r, q));
     return list;
-  }, [reqs, priorityF, softwareF, regionF, query, owner, nickname]);
+  }, [reqs, priorityF, softwareF, query, owner, nickname]);
+  const base = useMemo(() => anyRegion.filter((r) => matchRegion(r, regionF)), [anyRegion, regionF]);
 
   const scheduled = useMemo(
     () => base.filter((r) => isScheduled(r) && (showDone || r.status !== 'done')),
@@ -726,7 +746,7 @@ function RequirementsDesktop({
   const lists = useMemo((): Record<ListView, Requirement[]> => {
     const today = todayStr();
     let list = base;
-    if (statusF !== 'all') list = list.filter((r) => r.status === statusF);
+    list = list.filter((r) => matchStatus(r, statusF));
     if (overdueOnly) list = list.filter((r) => isOverdue(r, today));
     const sorted = (items: Requirement[]) => sortReqs([...items].sort(byUpdated), sort);
     return {
@@ -736,7 +756,7 @@ function RequirementsDesktop({
     };
   }, [base, statusF, overdueOnly, sort]);
 
-  const counts: Record<View, number> = {
+  const counts: ViewCounts = {
     schedule: scheduled.length,
     unscheduled: unscheduled.length,
     all: lists.all.length,
@@ -756,7 +776,16 @@ function RequirementsDesktop({
     reload();
   };
 
+  // 總覽只算未完成時，左側的筆數也跟著只算未完成
+  const counted = view === 'overview' && scope === 'active' ? reqs.filter(isActive) : reqs;
   const count = (n: number) => <span className="text-[11px] text-text-muted">{n}</span>;
+  const tally = (match: (r: Requirement) => boolean) => count(counted.filter(match).length);
+  const showRegion = () => {
+    setStatusF(scope);
+    setOverdueOnly(false);
+    setView('all');
+    scrollToTop();
+  };
   const filtering = owner !== 'all' || !!query.trim() || priorityF !== 'all' || softwareF !== 'all' || regionF !== 'all';
 
   return (
@@ -816,7 +845,7 @@ function RequirementsDesktop({
               active={softwareF === s}
               onClick={() => setSoftwareF(s)}
               dotColor={softwareStyle[s].color}
-              trailing={count(reqs.filter((r) => r.software === s).length)}
+              trailing={tally((r) => r.software === s)}
             >
               {softwareStyle[s].label}
             </SidebarItem>
@@ -825,7 +854,7 @@ function RequirementsDesktop({
             <SidebarItem
               active={softwareF === 'unset'}
               onClick={() => setSoftwareF('unset')}
-              trailing={count(unsetCount)}
+              trailing={tally((r) => !softwareOf(r.software))}
             >
               未指定
             </SidebarItem>
@@ -855,7 +884,7 @@ function RequirementsDesktop({
               key={r}
               active={regionF === r}
               onClick={() => setRegionF(r)}
-              trailing={count(reqs.filter((x) => x.region === r).length)}
+              trailing={tally((x) => x.region === r)}
             >
               {regionLabel[r]}
             </SidebarItem>
@@ -864,7 +893,7 @@ function RequirementsDesktop({
             <SidebarItem
               active={regionF === 'unset'}
               onClick={() => setRegionF('unset')}
-              trailing={count(noRegionCount)}
+              trailing={tally((r) => !regionOf(r.region))}
             >
               未指定
             </SidebarItem>
@@ -875,6 +904,9 @@ function RequirementsDesktop({
               <SidebarLabel>進度</SidebarLabel>
               <SidebarItem active={statusF === 'all'} onClick={() => setStatusF('all')}>
                 全部
+              </SidebarItem>
+              <SidebarItem active={statusF === 'active'} onClick={() => setStatusF('active')}>
+                未完成
               </SidebarItem>
               {STATUS_ORDER.map((s) => (
                 <SidebarItem
@@ -924,7 +956,8 @@ function RequirementsDesktop({
                       <option value="assigned">指派給我</option>
                       <option value="unassigned">未指派</option>
                     </select>
-                    {view !== 'schedule' && <div className="inline-flex rounded-lg bg-slate-100 p-1">
+                    {view === 'overview' && <ScopeToggle scope={scope} onScope={setScope} />}
+                    {(view === 'unscheduled' || isListView(view)) && <div className="inline-flex rounded-lg bg-slate-100 p-1">
                       {(['表格', '卡片'] as const).map(mode =>
                         <button key={mode} aria-pressed={mode === layout} onClick={() => setLayout(mode)}
                           className="rounded px-2.5 py-1 text-xs font-semibold aria-pressed:bg-white aria-pressed:text-accent">
@@ -945,6 +978,11 @@ function RequirementsDesktop({
                     )}
                   </div>
                 </div>
+
+                {view === 'overview' && (
+                  <RequirementOverview reqs={anyRegion} scope={scope} region={regionF} onRegion={setRegionF}
+                    onSelect={setSelected} onShowAll={showRegion} />
+                )}
 
                 {view === 'schedule' && (
                   <RequirementSchedule
@@ -1018,7 +1056,8 @@ function RequirementsMobile({
   onNav, onLogout, isAdmin, isManager, onAdminClick, list, view, setView, setModal, onTrial,
 }: PageProps) {
   const [showDone, setShowDone] = useViewState('showDone', false);
-  const [statusF, setStatusF] = useViewState<'all' | ReqStatus | 'overdue'>('mobileStatus', 'all');
+  const [statusF, setStatusF] = useViewState<StatusFilter | 'overdue'>('mobileStatus', 'all');
+  const [scope, setScope] = useViewState<OverviewScope>('overviewScope', 'active');
   const [softwareF, setSoftwareF] = useViewState<SoftwareFilter>('software', 'all');
   const [regionF, setRegionF] = useViewState<RegionFilter>('region', 'all');
   const [sort, onSort] = useSort('sort', 'updated');
@@ -1030,10 +1069,12 @@ function RequirementsMobile({
   const { selected, setSelected, back, missing } = useRecordDetail('requirements', reqs);
   const missingDetail = <MissingDetail name="需求" back={back} />;
 
-  const base = useMemo(
-    () => reqs.filter(r => matchSoftware(r, softwareF) && matchRegion(r, regionF) && (priorityF === 'all' || priorityF === r.priority)),
-    [reqs, softwareF, regionF, priorityF]
+  // 總覽要同時看到每個區域，所以區域另外篩選
+  const anyRegion = useMemo(
+    () => reqs.filter(r => matchSoftware(r, softwareF) && (priorityF === 'all' || priorityF === r.priority)),
+    [reqs, softwareF, priorityF]
   );
+  const base = useMemo(() => anyRegion.filter(r => matchRegion(r, regionF)), [anyRegion, regionF]);
   const scheduled = useMemo(
     () => base.filter((r) => isScheduled(r) && (showDone || r.status !== 'done')),
     [base, showDone]
@@ -1046,7 +1087,7 @@ function RequirementsMobile({
     const today = todayStr();
     let list = base;
     if (statusF === 'overdue') list = list.filter((r) => isOverdue(r, today));
-    else if (statusF !== 'all') list = list.filter((r) => r.status === statusF);
+    else list = list.filter((r) => matchStatus(r, statusF));
     const sorted = (items: Requirement[]) => sortReqs([...items].sort(byUpdated), sort);
     return {
       all: sorted(list),
@@ -1055,7 +1096,7 @@ function RequirementsMobile({
     };
   }, [base, statusF, sort]);
 
-  const counts: Record<View, number> = {
+  const counts: ViewCounts = {
     schedule: scheduled.length,
     unscheduled: unscheduled.length,
     all: lists.all.length,
@@ -1165,6 +1206,7 @@ function RequirementsMobile({
                   提單成效
                 </button>
               )}
+              {view === 'overview' && <ScopeToggle scope={scope} onScope={setScope} />}
               {view === 'schedule' && <ShowDoneToggle checked={showDone} onChange={setShowDone} />}
               {view === 'all' && (
                 <select
@@ -1175,6 +1217,7 @@ function RequirementsMobile({
                   style={{ border: `1px solid ${T.border}` }}
                 >
                   <option value="all">進度：全部</option>
+                  <option value="active">進度：未完成</option>
                   {STATUS_ORDER.map((s) => (
                     <option key={s} value={s}>
                       進度：{reqmtStatusStyle[s].label}
@@ -1190,6 +1233,15 @@ function RequirementsMobile({
             </div>
             {loading && <LoadingState />}
             {error && <ErrorState message={error} onRetry={reload} />}
+            {!loading && !error && view === 'overview' && (
+              <RequirementOverview reqs={anyRegion} scope={scope} region={regionF} onRegion={setRegionF}
+                onSelect={setSelected} dense
+                onShowAll={() => {
+                  setStatusF(scope);
+                  setView('all');
+                  scrollToTop();
+                }} />
+            )}
             {!loading && !error && view === 'schedule' && (
               <RequirementSchedule reqs={scheduled} onSelect={setSelected} dense
                 emptyHint={softwareF !== 'all' || regionF !== 'all' || priorityF !== 'all' ? '此篩選條件下沒有已排程的需求。' : undefined} />

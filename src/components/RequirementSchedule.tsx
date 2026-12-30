@@ -16,11 +16,14 @@ export function todayStr() {
 /** 還在處理中的需求（未評估／進行中／停止）；已完成與無法執行不算 */
 export const isOpen = (r: Requirement) => r.status !== 'done' && r.status !== 'rejected';
 
+/** 未完成：未評估或進行中；停止的不算 */
+export const isActive = (r: Requirement) => isOpen(r) && r.status !== 'on-hold';
+
 /** 已排程：開發端填了預計完成日（無法執行的不列入） */
 export const isScheduled = (r: Requirement) => !!r.due_date && r.status !== 'rejected';
 
 /** 未排程：還在處理中，但尚未評估出預計完成日 */
-export const isUnscheduled = (r: Requirement) => !r.due_date && isOpen(r) && r.status !== 'on-hold';
+export const isUnscheduled = (r: Requirement) => !r.due_date && isActive(r);
 
 /** 逾期：有預計完成日、已過期，且仍在「未評估／進行中」 */
 export function isOverdue(r: Requirement, today = todayStr()) {
