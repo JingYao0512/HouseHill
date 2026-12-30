@@ -119,7 +119,7 @@ function LoginDesktop({ onLogin, notice }: Props) {
               </div>
               <div className="mb-4">
                 <label className="block text-xs font-semibold text-text-sec mb-1.5">
-                  使用者名稱
+                  帳號
                 </label>
                 <input
                   value={f.username}
@@ -237,7 +237,7 @@ function LoginMobile({ onLogin, notice }: Props) {
               >
                 <div className="mb-3.5">
                   <label className="block text-xs font-semibold text-text-sec mb-1">
-                    使用者名稱
+                    帳號
                   </label>
                   <input
                     value={f.username}

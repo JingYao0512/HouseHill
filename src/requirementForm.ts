@@ -11,6 +11,7 @@ export const MAX_TITLE = 200;
 export const MAX_CONTENT = 5000;
 export const MAX_REQUESTER = 200;
 export const MAX_VERSION = 100;
+export const MAX_DEV_NOTES = 5000;
 
 /** 與後端一致：以字元計（表情符號算一個字），不計首尾空白 */
 export const charCount = (text: string) => [...text.trim()].length;
@@ -26,6 +27,7 @@ export type FormState = Required<
     RequirementInput,
     | (typeof SUBMITTER_FIELDS)[number]
     | 'submitted_date' | 'target_version' | 'status' | 'assignee' | 'dev_id' | 'due_date' | 'completed_date'
+    | 'dev_notes'
   >
 >;
 export type FormKey = keyof FormState;
@@ -48,12 +50,13 @@ export function initialForm(r?: Requirement): FormState {
     dev_id: r?.dev_id ?? '',
     due_date: r?.due_date ?? '',
     completed_date: r?.completed_date ?? '',
+    dev_notes: r?.dev_notes ?? '',
   };
 }
 
 export function validateForm(form: FormState, titleRequired: boolean): FormErrors {
   const errors: FormErrors = {};
-  const limit = (key: 'title' | 'content' | 'requester' | 'software_version', label: string, max: number) => {
+  const limit = (key: 'title' | 'content' | 'requester' | 'software_version' | 'dev_notes', label: string, max: number) => {
     const count = charCount(form[key]);
     if (count > max) errors[key] = `「${label}」最多 ${max} 字，目前 ${count} 字，請精簡。`;
   };
@@ -61,6 +64,7 @@ export function validateForm(form: FormState, titleRequired: boolean): FormError
   limit('content', '需求內容', MAX_CONTENT);
   limit('requester', '需求來源', MAX_REQUESTER);
   limit('software_version', '軟體版本', MAX_VERSION);
+  limit('dev_notes', '開發者備註', MAX_DEV_NOTES);
   if (titleRequired && !form.title.trim()) errors.title = '「標題」為必填。';
   if (!form.content.trim()) errors.content = '「需求內容」為必填。';
   return errors;

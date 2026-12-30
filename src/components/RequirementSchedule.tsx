@@ -2,7 +2,7 @@ import { useMemo, useRef } from 'react';
 import { Badge } from './Badge';
 import { EmptyState } from './States';
 import { T, regionOf, reqmtStatusOf, softwareOf, priStyle } from '../tokens';
-import { requirementPreview, requirementTitle, type Requirement } from '../api';
+import { requirementPreview, requirementTitle, submitterLabel, type Requirement } from '../api';
 
 // ── 日期與排程判斷（需求頁共用）──────────────────────────────────────
 
@@ -210,6 +210,7 @@ function ScheduleRow({
             <Badge color={st.color} bg={st.bg} border={st.border} size="sm">
               {st.label}
             </Badge>
+            <span className="break-words min-w-0">提出者：{submitterLabel(req)}</span>
             {req.requester && <span>來源：{req.requester}</span>}
             {req.assignee && <span>負責：{req.assignee}</span>}
             {req.target_version && <span className="font-mono">發布版本：{req.target_version}</span>}

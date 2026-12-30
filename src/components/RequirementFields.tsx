@@ -40,7 +40,7 @@ function AssigneeOptions({ current, names }: { current: string[]; names: string[
  * AI 預覽以 badges（來源標示）與 notes（依據、新建議）加註。
  */
 export default function RequirementFields({
-  formId, form, original, onChange, errors, titleRequired, canManage, tall = false, badges = {}, notes = {},
+  formId, form, original, onChange, errors, titleRequired, canManage, showDevNotes = false, tall = false, badges = {}, notes = {},
 }: {
   formId: string;
   form: FormState;
@@ -50,6 +50,8 @@ export default function RequirementFields({
   titleRequired: boolean;
   /** 顯示並可填「開發狀態」區（進度、預計完成日…）：建立時限管理員，編輯時 manager+ */
   canManage: boolean;
+  /** 顯示「開發者備註」：只有 manager+ 編輯時 */
+  showDevNotes?: boolean;
   tall?: boolean;
   badges?: Partial<Record<FormKey, string>>;
   notes?: Partial<Record<FormKey, ReactNode>>;
@@ -160,6 +162,10 @@ export default function RequirementFields({
             {field('dev_id', '開發編號（JIRA）',
               <input {...control('dev_id')} value={form.dev_id} />)}
           </div>
+          {showDevNotes && field('dev_notes', '開發者備註（只有開發者與管理員看得到）',
+            <textarea {...control('dev_notes')} value={form.dev_notes}
+              placeholder="例如 commit 編號、修改內容、注意事項"
+              style={{ minHeight: 96, resize: 'vertical' }} />)}
         </>
       ) : (
         <div className="text-xs text-text-sec rounded-[8px] px-3 py-2 bg-accent-bg border border-accent-border">

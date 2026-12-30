@@ -470,7 +470,7 @@ export default function RequirementFormModal({
       {formVisible && (
         <RequirementFields
           formId={formId} form={form} original={original} onChange={edit} errors={errors} canManage={canManage}
-          titleRequired={titleRequired} tall={step === 'preview'} badges={badges} notes={notes}
+          showDevNotes={canManage && mode === 'edit'} titleRequired={titleRequired} tall={step === 'preview'} badges={badges} notes={notes}
         />
       )}
 

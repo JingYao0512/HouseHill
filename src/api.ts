@@ -505,6 +505,8 @@ export interface Requirement {
   assignee: string;
   /** 開發編號（JIRA） */
   dev_id: string;
+  /** 開發者備註（例如 commit）；只在編輯時顯示。後端只回傳給 manager 以上，沒填過也沒有此欄 */
+  dev_notes?: string;
   /** 預計完成日 YYYY-MM-DD；開發端評估後填寫。有值＝已排入行程表 */
   due_date: string;
   /** 完成日期 YYYY-MM-DD；實際完成的日期。舊資料可能沒有此欄 */
@@ -546,6 +548,10 @@ export interface RequirementStats {
 
 /** 需求的提出者只顯示暱稱；沒有設定暱稱時才顯示帳號。暱稱可以重複，辨識身分一律用帳號 */
 export const personLabel = (username: string, nickname = '') => nickname || username;
+
+/** 需求卡上的提出者。匯入的需求與加入此欄位前的舊資料沒有記錄是誰，明確寫出來，不留空 */
+export const submitterLabel = (r: Pick<Requirement, 'created_by' | 'created_by_name' | 'imported_at'>) =>
+  r.created_by ? personLabel(r.created_by, r.created_by_name) : r.imported_at ? 'Excel 匯入' : '未記錄';
 
 export type RequirementInput = Partial<
   Omit<

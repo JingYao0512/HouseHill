@@ -30,9 +30,9 @@ import {
   fetchRequirements,
   deleteRequirement,
   fetchAiConfig,
-  personLabel,
   requirementPreview,
   requirementTitle,
+  submitterLabel,
   type AiConfig,
   type Requirement,
 } from '../api';
@@ -157,6 +157,7 @@ function RequirementCard({
         </div>
       )}
       <div className="text-xs text-text-muted flex gap-x-4 gap-y-1 flex-wrap">
+        <span className="break-words min-w-0">提出者：{submitterLabel(req)}</span>
         {req.requester && <span>來源：{req.requester}</span>}
         {req.desired_date && <span>希望完成：{req.desired_date}</span>}
         {req.submitted_date && <span>提出：{req.submitted_date}</span>}
@@ -315,10 +316,10 @@ function RequirementDetail({
           <DetailRow label="開發編號">{req.dev_id}</DetailRow>
         </div>
         <div
-          className="mt-4 pt-3 flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-text-muted"
+          className="mt-4 pt-3 flex flex-wrap items-baseline gap-x-4 gap-y-1 text-[11px] text-text-muted"
           style={{ borderTop: `1px solid ${T.borderLight}` }}
         >
-          {req.created_by && <span className="break-words min-w-0">提出者：{personLabel(req.created_by, req.created_by_name)}</span>}
+          <span className="break-words min-w-0 text-[13px] text-text">提出者：{submitterLabel(req)}</span>
           <span>建立：{formatDate(req.created_at)}</span>
           <span>更新：{formatDate(req.updated_at)}</span>
         </div>
