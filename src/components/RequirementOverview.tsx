@@ -59,17 +59,17 @@ const MAPS = world as unknown as Record<Size, WorldMap>;
 /** 標籤中心（地圖座標）。放在空曠處，用線連到區域；歐洲與美洲夠大，直接放在上面 */
 const PINS: Record<Size, Record<Region, Point>> = {
   desktop: {
-    taiwan: [492, 209], 'east-asia': [372, 78], asia: [474, 290], india: [285, 300],
+    taiwan: [492, 209], asia: [372, 78], 'east-asia': [474, 290], india: [285, 300],
     'middle-east': [92, 212], europe: [140, 86], americas: [722, 132],
   },
   mobile: {
-    taiwan: [506, 204], 'east-asia': [372, 66], asia: [492, 312], india: [262, 342],
+    taiwan: [506, 204], asia: [372, 66], 'east-asia': [492, 312], india: [262, 342],
     'middle-east': [92, 224], europe: [118, 82], americas: [684, 128],
   },
 };
-const LINKED: Region[] = ['taiwan', 'east-asia', 'asia', 'india', 'middle-east'];
+const LINKED: Region[] = ['taiwan', 'asia', 'east-asia', 'india', 'middle-east'];
 /** 由遠到近畫：南邊的格子墊高時會蓋住北邊的邊緣 */
-const DRAW_ORDER: Region[] = ['europe', 'americas', 'east-asia', 'middle-east', 'asia', 'india', 'taiwan'];
+const DRAW_ORDER: Region[] = ['europe', 'americas', 'asia', 'middle-east', 'east-asia', 'india', 'taiwan'];
 const TAIWAN_SCALE = 2.1;
 
 /** 一個區域所有六角格的路徑；fill 是每格佔滿的比例 */
