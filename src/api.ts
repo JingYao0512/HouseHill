@@ -852,9 +852,19 @@ export type IssueLink = Pick<Issue, 'id' | 'title' | 'status'>;
 export const fetchRequirementIssues = (id: string, signal?: AbortSignal) =>
   api.get<IssueLink[]>(`/api/issues?summary=1&requirement_id=${encodeURIComponent(id)}`, signal);
 
+/** 更新紀錄一個版本的下載連結；上限與後端 release_downloads.py 一致 */
+export interface DownloadLink {
+  name: string;
+  url: string;
+}
+export const MAX_DOWNLOADS = 8;
+export const MAX_DOWNLOAD_NAME = 30;
+
 export interface ReleaseVersionListItem {
   issues?: IssueLink[];
   links_unavailable?: boolean;
+  downloads?: DownloadLink[];
+  downloads_unavailable?: boolean;
   version: string;
   slug: string;
   date: string;
@@ -872,6 +882,10 @@ export const fetchVersions = (signal?: AbortSignal, links = false) =>
 
 export const fetchVersion = (slug: string, signal?: AbortSignal) =>
   api.get<ReleaseVersionFull>(`/api/release-notes/${slug}`, signal);
+
+/** 取代一個版本的全部下載連結；base 是編輯前看到的連結，已被別人改過時後端回 409 */
+export const saveReleaseDownloads = (slug: string, links: DownloadLink[], base: DownloadLink[]) =>
+  api.put<{ downloads: DownloadLink[] }>(`/api/release-notes/${encodeURIComponent(slug)}/downloads`, { links, base });
 
 // ── 客服小幫手 ───────────────────────────────────────────────────────
 // VITE_ASSISTANT_API 未設定時，頁面改用知識庫比對的示範回覆（設計稿的「示範模式」）。

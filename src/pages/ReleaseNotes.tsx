@@ -9,8 +9,9 @@ import { NavHeader } from '../components/NavHeader';
 import { MobileNav } from '../components/MobileNav';
 import { LoadingState, ErrorState } from '../components/States';
 import { ReleaseNoteEditor } from '../components/ReleaseNoteEditor';
+import { DownloadLinksDialog, VersionDownloads } from '../components/ReleaseDownloads';
 import { T, rnTypeStyle, type ReleaseType } from '../tokens';
-import { fetchVersions, type ReleaseVersionListItem } from '../api';
+import { fetchVersions, type DownloadLink, type ReleaseVersionListItem } from '../api';
 import { useApi } from '../hooks/useApi';
 import type { PageId } from '../types';
 import { useIsMobile, useMediaQuery } from '../hooks/useMediaQuery';
@@ -125,11 +126,13 @@ function VersionCard({
   changes,
   query = '',
   mobile,
+  downloads,
 }: {
   v: ReleaseVersionListItem;
   type: ReleaseType;
   latest: boolean;
   changes: Change[];
+  downloads: DownloadLink[];
   query?: string;
   mobile?: boolean;
 }) {
@@ -174,6 +177,7 @@ function VersionCard({
           </span>
         )}
       </div>
+      <VersionDownloads version={v.version} links={downloads} />
       <div>
         {changes.map((c, i) => (
           <div
@@ -345,11 +349,13 @@ function Timeline({
   typeMap,
   query,
   mobile,
+  downloadsOf,
 }: {
   items: VisibleVersion[];
   typeMap: Record<string, ReleaseType>;
   query: string;
   mobile?: boolean;
+  downloadsOf: (v: ReleaseVersionListItem) => DownloadLink[];
 }) {
   if (items.length === 0) {
     return (
@@ -372,6 +378,7 @@ function Timeline({
             changes={changes}
             query={query}
             mobile={mobile}
+            downloads={downloadsOf(v)}
           />
         );
 
@@ -516,6 +523,9 @@ export default function ReleaseNotes({ onNav, onLogout, isAdmin, isManager, onAd
   const [query, setQuery] = useViewState('query', '');
   const [previous, setPrevious] = useState<string>();
   const [editing, setEditing] = useState(false);
+  const [linking, setLinking] = useState(false);
+  // 剛儲存的下載連結；不重新載入整頁，才不會離開目前捲到的位置
+  const [savedLinks, setSavedLinks] = useState<Record<string, DownloadLink[]>>({});
   const [active, setActive] = useState<string | null>(null);
   const mainRef = useRef<HTMLElement | null>(null);
 
@@ -525,8 +535,10 @@ export default function ReleaseNotes({ onNav, onLogout, isAdmin, isManager, onAd
   const allChanges = useMemo(() => list.flatMap(changesOf), [list]);
   const items = useMemo(() => visibleVersions(list, filter, query), [list, filter, query]);
   // 沒有任何變更項目的版本本來就不顯示，不算進「共幾個版本」
-  const versionTotal = useMemo(() => visibleVersions(list, 'all', '').length, [list]);
+  const shown = useMemo(() => visibleVersions(list, 'all', '').map((x) => x.v), [list]);
   const latest = list[0];
+  const downloadsOf = (v: ReleaseVersionListItem) => savedLinks[v.slug] ?? v.downloads ?? [];
+  useEffect(() => setSavedLinks({}), [versions.data]);
 
   // 依捲動位置標示左側清單的「目前版本」
   useEffect(() => {
@@ -584,7 +596,7 @@ export default function ReleaseNotes({ onNav, onLogout, isAdmin, isManager, onAd
       />
       <div className="flex flex-1 overflow-hidden">
         {showList && !isMobile && !versions.loading && !versions.error && (
-          <VersionList items={items} total={versionTotal} active={active} onPick={slug => slug === id ? jumpTo(slug) : select(slug)} />
+          <VersionList items={items} total={shown.length} active={active} onPick={slug => slug === id ? jumpTo(slug) : select(slug)} />
         )}
         <main ref={mainRef} className="flex-1 overflow-y-auto">
           <div
@@ -603,11 +615,19 @@ export default function ReleaseNotes({ onNav, onLogout, isAdmin, isManager, onAd
               }}
             >
               <div>
-                <div
-                  className="font-extrabold text-text"
-                  style={{ fontSize: isMobile ? 18 : 22, letterSpacing: '-0.4px' }}
-                >
-                  更新紀錄
+                <div className="flex items-center gap-3">
+                  <div
+                    className="font-extrabold text-text"
+                    style={{ fontSize: isMobile ? 18 : 22, letterSpacing: '-0.4px' }}
+                  >
+                    更新紀錄
+                  </div>
+                  {/* 讀不到連結時不能設定，以免蓋掉已保存的內容 */}
+                  {isAdmin && shown.length > 0 && list[0].downloads && (
+                    <button type="button" onClick={() => setLinking(true)} className="text-xs font-semibold text-accent hover:underline py-1">
+                      設定下載連結
+                    </button>
+                  )}
                 </div>
                 <div className="text-[13px] mt-1" style={{ color: T.textMuted }}>
                   {latest ? (
@@ -654,16 +674,26 @@ export default function ReleaseNotes({ onNav, onLogout, isAdmin, isManager, onAd
 
             {id && versions.data && !list.some(v => v.slug === id) && <MissingDetail name="版本" back={back} />}
             {list[0]?.links_unavailable && <button className="text-sm text-red" onClick={versions.reload}>關聯案件載入失敗，重試</button>}
+            {list[0]?.downloads_unavailable && <button className="block text-sm text-red" onClick={versions.reload}>下載連結載入失敗，重試</button>}
             {versions.loading && <LoadingState />}
             {versions.error && <ErrorState message={versions.error} onRetry={versions.reload} />}
             {!versions.loading && !versions.error && (
-              <Timeline items={items} typeMap={typeMap} query={query} mobile={isMobile} />
+              <Timeline items={items} typeMap={typeMap} query={query} mobile={isMobile} downloadsOf={downloadsOf} />
             )}
           </div>
         </main>
       </div>
       {isMobile && <MobileNav active="release-notes" onNav={onNav} />}
 
+      {linking && (
+        <DownloadLinksDialog
+          versions={shown}
+          initial={shown.find(v => v.slug === id) ?? shown[0]}
+          linksOf={downloadsOf}
+          onClose={() => setLinking(false)}
+          onChanged={(slug, links) => setSavedLinks(saved => ({ ...saved, [slug]: links }))}
+        />
+      )}
       {editing && (
         <ReleaseNoteEditor
           mobile={isMobile}
