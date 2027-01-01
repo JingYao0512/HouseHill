@@ -11,7 +11,7 @@ import { FieldError, INPUT_CLS } from './RequirementFields';
 const NOTE_BOX = 'text-xs rounded-[8px] px-3 py-2 border whitespace-pre-wrap break-words';
 
 /** 遮罩後的文字與原文不同時，顯示實際會傳送的內容讓使用者檢查 */
-function SentText({ raw }: { raw: string }) {
+export function SentText({ raw }: { raw: string }) {
   const { text } = prepareForAi(raw.trim());
   if (text === raw.trim()) return null; // 沒有遮罩，或過長而不會傳送
   return (

@@ -1,29 +1,24 @@
-import { useReport } from '../hooks/useReport';
-import { relatedTerms } from '../search';
-import { ConfigReferences } from '../components/ConfigReferences';
-import { useDetail } from '../hooks/useHashRoute';
-import { useViewState } from '../hooks/useViewState';
-import { useState, useMemo } from 'react';
-import { TopBar } from '../components/TopBar';
-import { NavHeader } from '../components/NavHeader';
+import './Config.css';
+import './Troubleshooting.css';
+import { useMemo, useState } from 'react';
+import { fetchArticles, fetchIssues, type ArticleListItem } from '../api';
+import { CATEGORIES, categoryOf, findArticles, issuesToWrite } from '../articles';
+import ArticleEditor, { isEditorTarget, NEW } from '../components/ArticleEditor';
+import ArticleView from '../components/ArticleView';
+import { ConfigIcon } from '../components/ConfigIcon';
 import { MobileNav } from '../components/MobileNav';
-import { SearchFAB } from '../components/SearchFAB';
-import { MobileSearchOverlay } from '../components/MobileSearchOverlay';
-import { SidebarLabel, SidebarItem } from '../components/Sidebar';
-import { LoadingState, EmptyState, ErrorState } from '../components/States';
-import { ArticleImages } from '../components/ArticleImages';
-import { T } from '../tokens';
-import {
-  fetchArticles,
-  fetchArticle,
-  fetchCategories,
-  type ArticleListItem,
-  type ArticleFull,
-} from '../api';
+import { NavHeader } from '../components/NavHeader';
+import { PrivateImage } from '../components/PrivateImage';
+import { RepairHut } from '../components/RepairHut';
+import { ErrorState, LoadingState } from '../components/States';
+import { TopBar } from '../components/TopBar';
+import { SearchIcon } from '../components/icons';
 import { useApi } from '../hooks/useApi';
-import { safeHTML } from '../sanitize';
-import type { PageId } from '../types';
+import { navigate, useDetail } from '../hooks/useHashRoute';
 import { useIsMobile } from '../hooks/useMediaQuery';
+import { useReport } from '../hooks/useReport';
+import { useHasUnsaved, useViewState } from '../hooks/useViewState';
+import type { PageId } from '../types';
 
 interface Props {
   onNav: (id: PageId) => void;
@@ -33,427 +28,178 @@ interface Props {
   onAdminClick?: () => void;
 }
 
-function ArticleDetailView({
-  slug,
-  onBack,
-  dense = false,
-  canEdit = false,
-}: {
-  slug: string;
-  onBack: () => void;
-  dense?: boolean;
-  canEdit?: boolean;
+/** 提醒開發者：解決過的問題最適合寫成文章，原因和處理方式都已經有了 */
+function UnwrittenIssues({ articles }: { articles: ArticleListItem[] }) {
+  const { data } = useApi((signal) => fetchIssues({}, signal), []);
+  const [open, setOpen] = useState(false);
+  const issues = useMemo(() => issuesToWrite(data ?? [], articles), [data, articles]);
+  if (!issues.length) return null;
+  return (
+    <div className="ts-remind">
+      <ConfigIcon name="fix.healed" color="exam" />
+      <span>有 {issues.length} 件已解決的回報，還沒寫成文章</span>
+      <button type="button" className="ts-cta small plain" aria-expanded={open} onClick={() => setOpen(!open)}>
+        {open ? '收起來' : '看看'}
+      </button>
+      {open && (
+        <ul>
+          {issues.map((issue) => (
+            <li key={issue.id}>
+              <span>{issue.title}</span>
+              <button type="button" className="ts-cta small" onClick={() => navigate('troubleshooting', `${NEW}:${issue.id}`)}
+                aria-label={`把「${issue.title}」寫成文章`}>寫成文章</button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+function ArticleCard({ article, onOpen }: { article: ArticleListItem; onOpen: () => void }) {
+  const category = categoryOf(article.category);
+  const product = [article.product, article.version].filter(Boolean).join(' ');
+  return (
+    <li>
+      <button type="button" className="ts-card" data-cat={category.color} onClick={onOpen}>
+        <ConfigIcon name={category.icon} color={category.color} />
+        <span className="ts-card-text">
+          <strong>{article.title}</strong>
+          {article.snippet && <span>{article.snippet}</span>}
+          <span className="ts-meta">
+            {article.status === 'draft' && <span className="ts-pill" data-tone="warn">草稿</span>}
+            {product && <span className="ts-pill">{product}</span>}
+            {!!article.steps && <span className="ts-pill">{article.steps} 個步驟</span>}
+            <span className="ts-pill">{article.verified_at ? `${article.verified_at} 驗證` : '尚未註明驗證日期'}</span>
+          </span>
+        </span>
+        {article.cover && <span className="ts-shot"><PrivateImage slug={article.slug} name={article.cover} alt="" /></span>}
+      </button>
+    </li>
+  );
+}
+
+function Home({ articles, canEdit, onOpen }: {
+  articles: ReturnType<typeof useApi<ArticleListItem[]>>;
+  canEdit: boolean;
+  onOpen: (slug: string) => void;
 }) {
   const report = useReport();
-  const { data: article, loading, error, reload } = useApi<ArticleFull>(
-    (signal) => fetchArticle(slug, signal),
-    [slug]
-  );
+  const [search, setSearch] = useViewState('query', '');
+  const [chosen, setChosen] = useViewState('category', '');
+  const unfinished = useHasUnsaved(NEW);
+  const all = useMemo(() => articles.data ?? [], [articles.data]);
+  // 依固定順序列出有文章的分類；清單以外的舊分類排在後面
+  const tiles = useMemo(() => {
+    const counts = new Map<string, number>();
+    all.forEach((a) => {
+      const { value } = categoryOf(a.category);
+      counts.set(value, (counts.get(value) ?? 0) + 1);
+    });
+    const order = CATEGORIES.map((c) => c.value);
+    const rank = (value: string) => { const i = order.indexOf(value); return i < 0 ? order.length : i; };
+    return [...counts].sort(([a], [b]) => rank(a) - rank(b)).map(([value, count]) => ({ ...categoryOf(value), count }));
+  }, [all]);
+  const category = tiles.some((t) => t.value === chosen) ? chosen : '';
+  const found = useMemo(
+    () => findArticles(all, search).filter((a) => !category || categoryOf(a.category).value === category),
+    [all, search, category]);
 
   return (
     <>
-      <button
-        onClick={onBack}
-        className="flex items-center gap-1.5 text-[13px] font-semibold text-accent bg-transparent border-0 cursor-pointer pb-3"
-      >
-        ← 返回{dense ? '' : '列表'}
-      </button>
-      {loading && <LoadingState />}
-      {error && <ErrorState message={error} onRetry={reload} />}
-      {article && (
-        <div
-          className="bg-white overflow-hidden"
-          style={{
-            border: `1px solid ${T.border}`,
-            borderRadius: 12,
-            boxShadow: '0 1px 3px rgba(0,0,0,0.08)',
-          }}
-        >
-          <div
-            className={dense ? 'px-4 py-3.5 bg-bg' : 'px-6 py-5'}
-            style={{ borderBottom: `1px solid ${T.border}` }}
-          >
-            <div className="flex flex-wrap gap-1.5 mb-2">
-              <span className="font-mono text-[11px] text-text-muted">{article.slug}</span>
-              {article.category && (
-                <span
-                  className="text-[11px] font-semibold px-2 py-[2px] rounded-[20px]"
-                  style={{
-                    color: T.accentStrong,
-                    background: T.accentBg,
-                    border: `1px solid ${T.accentBorder}`,
-                  }}
-                >
-                  {article.category}
-                </span>
-              )}
-              {article.tags.map((tag) => (
-                <span
-                  key={tag}
-                  className="text-[10px] text-text-sec px-2 py-[2px] rounded-[20px]"
-                  style={{
-                    background: dense ? T.surface : T.bg,
-                    border: `1px solid ${T.border}`,
-                  }}
-                >
-                  {tag}
-                </span>
-              ))}
-            </div>
-            <div className={`${dense ? 'text-base' : 'text-[20px]'} font-bold text-text`}>
-              {article.title}
-            </div>
-            <div className="text-xs mt-2 text-text-sec">
-              適用產品 {article.product || '未註明'} · 版本 {article.version || '未註明'} · 最後驗證 {article.verified_at || '無紀錄'}
-            </div>
+      <div className="cfg-cover ts-cover">
+        <RepairHut />
+        <div className="cfg-frame">
+          <h1>故障排除</h1>
+          <p>東西壞了？先來修理小屋找找看</p>
+          <div className="cfg-search">
+            <SearchIcon width={20} height={20} className="shrink-0" />
+            <input type="search" aria-label="搜尋文章" placeholder="貼上錯誤訊息，或描述狀況" value={search}
+              onChange={(e) => setSearch(e.target.value)} />
+            {search && <button type="button" onClick={() => setSearch('')} aria-label="清除搜尋">×</button>}
           </div>
-          <div className={dense ? 'px-4 py-3.5' : 'px-6 py-5'}>
-            {article.related_config_keys.length > 0 && (
-              <div
-                className={`bg-bg rounded-[8px] p-${dense ? '3' : '4'} mb-${dense ? '3' : '4'}`}
-                style={{ border: `1px solid ${T.border}` }}
-              >
-                <div className={`${dense ? 'text-[11px]' : 'text-xs'} font-bold text-text-sec mb-2`}>
-                  相關設定參數
-                </div>
-                <div className="flex gap-1.5 flex-wrap">
-                  <ConfigReferences names={article.related_config_keys} />
-                </div>
+          {canEdit && (
+            <button type="button" className="ts-cta mt-[18px]" onClick={() => navigate('troubleshooting', NEW)}>
+              {unfinished ? '繼續寫文章' : '＋ 新增文章'}
+            </button>
+          )}
+        </div>
+      </div>
+      <div className="cfg-frame cfg-body">
+        {articles.loading && !articles.data && <LoadingState />}
+        {articles.error && <ErrorState message={articles.error} onRetry={articles.reload} />}
+        {articles.data && (
+          <>
+            {canEdit && <UnwrittenIssues articles={all} />}
+            {!search.trim() && (
+              <ul className="cfg-tiles ts-tiles">
+                {tiles.map((t) => (
+                  <li key={t.value} data-cat={t.color}>
+                    <button type="button" className="cfg-tile" aria-pressed={category === t.value}
+                      onClick={() => setChosen(category === t.value ? '' : t.value)}>
+                      <ConfigIcon name={t.icon} color={t.color} />
+                      <span className="cfg-tile-name">{t.label} <span className="cfg-count">{t.count} 篇</span></span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+            <h2 className="cfg-group" role="status">
+              {search.trim() ? `找到 ${found.length} 篇` : category ? categoryOf(category).label : '全部文章'}
+              {category && <button type="button" className="ts-link" onClick={() => setChosen('')}>看全部分類</button>}
+            </h2>
+            {found.length ? (
+              <ul>{found.map((a) => <ArticleCard key={a.slug} article={a} onOpen={() => onOpen(a.slug)} />)}</ul>
+            ) : (
+              <div className="cfg-nothing">
+                <ConfigIcon name="fix.search" color="system" />
+                <strong>{search.trim() ? '找不到相關文章' : '還沒有故障排除文章'}</strong>
+                {search.trim() && (
+                  <>
+                    換個關鍵字，或直接告訴我們
+                    <button type="button" className="ts-cta small mt-3" onClick={() => report({ query: search.trim() })}>建立異常回報</button>
+                  </>
+                )}
               </div>
             )}
-            <div
-              className="ts-article-body text-[13.5px] leading-[1.8] text-text"
-              dangerouslySetInnerHTML={{ __html: safeHTML(article.html_body) }}
-            />
-            <ArticleImages
-              slug={slug}
-              attachments={article.attachments ?? []}
-              canEdit={canEdit}
-              onChanged={reload}
-              dense={dense}
-            />
-            <button className="mt-5 font-semibold text-sm text-accent" onClick={() => report({ article: slug })}>仍未解決，建立回報 →</button>
-          </div>
-        </div>
-      )}
+          </>
+        )}
+      </div>
     </>
   );
 }
 
-function TsCard({ a, onClick }: { a: ArticleListItem; onClick: () => void }) {
-  return (
-    <div
-      onClick={onClick}
-      className="bg-white cursor-pointer transition-all duration-150 hover:shadow-md"
-      style={{
-        border: `1px solid ${T.border}`,
-        borderRadius: 12,
-        padding: '16px 18px',
-        boxShadow: '0 1px 3px rgba(0,0,0,0.08)',
-      }}
-    >
-      <div className="flex items-center gap-1.5 mb-2 flex-wrap">
-        {a.category && (
-          <span
-            className="text-[10px] font-semibold px-2 py-[2px] rounded-[20px]"
-            style={{
-              color: T.accentStrong,
-              background: T.accentBg,
-              border: `1px solid ${T.accentBorder}`,
-            }}
-          >
-            {a.category}
-          </span>
-        )}
-        {a.tags.slice(0, 2).map((t) => (
-          <span
-            key={t}
-            className="text-[10px] text-text-sec px-1.5 py-[2px] rounded-[20px]"
-            style={{ background: T.bg, border: `1px solid ${T.border}` }}
-          >
-            {t}
-          </span>
-        ))}
-      </div>
-      <div className="text-sm font-semibold text-text mb-2 leading-snug">{a.title}</div>
-      {a.snippet && (
-        <div className="text-xs text-text-sec leading-[1.6] mb-2.5 line-clamp-2">
-          {a.snippet}
-        </div>
-      )}
-      {a.related_config_keys.length > 0 && (
-        <div className="flex gap-1 flex-wrap">
-          {a.related_config_keys.slice(0, 4).map((k) => (
-            <span
-              key={k}
-              className="font-mono text-[10px] px-1.5 py-[2px] rounded-[4px]"
-              style={{
-                color: T.accentStrong,
-                background: T.accentBg,
-                border: `1px solid ${T.accentBorder}`,
-              }}
-            >
-              {k}
-            </span>
-          ))}
-        </div>
-      )}
-    </div>
-  );
-}
-
-function TsCardMobile({ a, onClick }: { a: ArticleListItem; onClick: () => void }) {
-  return (
-    <div
-      onClick={onClick}
-      className="bg-white cursor-pointer"
-      style={{
-        border: `1px solid ${T.border}`,
-        borderRadius: 8,
-        padding: '12px 14px',
-        marginBottom: 10,
-        boxShadow: '0 1px 3px rgba(0,0,0,0.08)',
-      }}
-    >
-      <div className="flex gap-1.5 mb-1.5 flex-wrap">
-        {a.category && (
-          <span
-            className="text-[10px] font-semibold px-1.5 py-[2px] rounded-[20px]"
-            style={{
-              color: T.accentStrong,
-              background: T.accentBg,
-              border: `1px solid ${T.accentBorder}`,
-            }}
-          >
-            {a.category}
-          </span>
-        )}
-        {a.tags.slice(0, 2).map((t) => (
-          <span
-            key={t}
-            className="text-[10px] text-text-sec px-1.5 py-[2px] rounded-[20px]"
-            style={{ background: T.bg, border: `1px solid ${T.border}` }}
-          >
-            {t}
-          </span>
-        ))}
-      </div>
-      <div className="text-sm font-semibold text-text mb-1">{a.title}</div>
-      {a.snippet && (
-        <div className="text-[11px] text-text-sec leading-[1.5] line-clamp-2">{a.snippet}</div>
-      )}
-    </div>
-  );
-}
-
-function TroubleshootingDesktop({ onNav, onLogout, isAdmin, isManager, onAdminClick }: Props) {
-  const [cat, setCat] = useViewState('category', '全部');
-  const [search, setSearch] = useViewState('query', '');
-  const articles = useApi<ArticleListItem[]>(
-    (signal) => fetchArticles({ q: search, category: cat }, signal),
-    [search, cat]
-  );
-  const {id: selectedSlug, select: setSelectedSlug, back} = useDetail('troubleshooting', !!articles.data);
-  const categories = useApi<string[]>((signal) => fetchCategories(signal), []);
-
-  const cats = useMemo(() => ['全部', ...(categories.data ?? [])], [categories.data]);
-  const allArticles = articles.data ?? [];
-
-  const counts = useMemo(() => {
-    const m = new Map<string, number>();
-    allArticles.forEach((a) => m.set(a.category, (m.get(a.category) ?? 0) + 1));
-    return m;
-  }, [allArticles]);
-
-  // Sidebar interactions while an article is open should drop back to the list,
-  // otherwise the detail view sticks and the sidebar appears unresponsive.
-  const pickCategory = (c: string) => {
-    setCat(c);
-    setSelectedSlug(null);
-  };
-  const pickSearch = (q: string) => {
-    setSearch(q);
-    if (selectedSlug) setSelectedSlug(null);
-  };
-
-  return (
-    <div className="w-full h-full flex flex-col bg-bg">
-      <TopBar />
-      <NavHeader
-        active="troubleshooting"
-        onNav={onNav}
-        search={{ value: search, onChange: pickSearch, placeholder: '搜尋文章' }}
-        onLogout={onLogout}
-        isAdmin={isAdmin}
-        onAdminClick={onAdminClick}
-      />
-      <div className="flex flex-1 overflow-hidden">
-        <aside className="w-[200px] bg-white border-r border-border px-2.5 py-4 flex-shrink-0 overflow-y-auto">
-          <SidebarLabel>類別</SidebarLabel>
-          {cats.map((c) => (
-            <SidebarItem
-              key={c}
-              active={cat === c}
-              onClick={() => pickCategory(c)}
-              trailing={
-                <span
-                  className="text-[11px] px-1.5 py-px rounded-[10px] ml-auto"
-                  style={{
-                    color: cat === c ? T.accent : T.textMuted,
-                    background: T.bg,
-                  }}
-                >
-                  {c === '全部' ? allArticles.length : counts.get(c) ?? 0}
-                </span>
-              }
-            >
-              {c}
-            </SidebarItem>
-          ))}
-        </aside>
-        <main className="flex-1 overflow-y-auto px-7 py-5">
-          {selectedSlug ? (
-            <ArticleDetailView
-              slug={selectedSlug}
-              key={selectedSlug} onBack={back}
-              canEdit={isManager}
-            />
-          ) : (
-            <>
-              <h1 className="text-[17px] font-bold text-text mb-4">故障排除</h1>
-              {articles.loading && <LoadingState />}
-              {articles.error && <ErrorState message={articles.error} onRetry={articles.reload} />}
-              {!articles.loading && !articles.error && allArticles.length === 0 && (
-                <EmptyState
-                  title={search ? '找不到符合的文章' : '尚無故障排除文章'}
-                  hint={search ? '請嘗試不同的關鍵字。' : ''}
-                />
-              )}
-              {!articles.loading && !articles.error && allArticles.length > 0 && (
-                <div
-                  className="grid gap-3.5"
-                  style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))' }}
-                >
-                  {allArticles.map((a) => (
-                    <TsCard key={a.slug} a={a} onClick={() => setSelectedSlug(a.slug)} />
-                  ))}
-                </div>
-              )}
-            </>
-          )}
-        </main>
-      </div>
-    </div>
-  );
-}
-
-function TroubleshootingMobile({ onNav, onLogout, isAdmin, isManager, onAdminClick }: Props) {
-  const [cat, setCat] = useViewState('category', '全部');
-  const [searchOpen, setSearchOpen] = useState(false);
-  const articles = useApi<ArticleListItem[]>(
-    (signal) => fetchArticles({ category: cat, index: true }, signal),
-    [cat]
-  );
-  const {id: selectedSlug, select: setSelectedSlug, back} = useDetail('troubleshooting', !!articles.data);
-  const pickCategory = (c: string) => {
-    setCat(c);
-    setSelectedSlug(null);
-  };
-  const categories = useApi<string[]>((signal) => fetchCategories(signal), []);
-  const cats = useMemo(() => ['全部', ...(categories.data ?? [])], [categories.data]);
-  const allArticles = articles.data ?? [];
-
-  const renderResult = {
-    match: (item: ArticleListItem, q: string) =>
-      relatedTerms(q).some(term => [
-        item.title, item.search_text ?? item.snippet, ...item.tags, ...item.related_config_keys,
-      ].some(field => field?.toLowerCase().includes(term))),
-    render: (item: ArticleListItem, i: number, onClose: () => void) => (
-      <TsCardMobile
-        key={`s-${i}`}
-        a={item}
-        onClick={() => {
-          setSelectedSlug(item.slug);
-          onClose();
-        }}
-      />
-    ),
-  };
-
-  return (
-    <div className="w-full h-full flex flex-col bg-bg font-sans relative">
-      <TopBar />
-      <NavHeader
-        active="troubleshooting"
-        onNav={onNav}
-        onLogout={onLogout}
-        isAdmin={isAdmin}
-        onAdminClick={onAdminClick}
-        mobile
-      />
-      <MobileSearchOverlay
-        open={searchOpen}
-        onClose={() => setSearchOpen(false)}
-        placeholder="搜尋故障排除文章..."
-        data={allArticles}
-        renderResult={renderResult}
-      />
-      {selectedSlug ? (
-        <main className="flex-1 overflow-y-auto px-3.5 pt-3.5 pb-20">
-          <ArticleDetailView
-            slug={selectedSlug}
-            key={selectedSlug} onBack={back}
-            dense
-            canEdit={isManager}
-          />
-        </main>
-      ) : (
-        <>
-          <div
-            className="bg-white px-3.5 py-2.5 flex gap-1.5 overflow-x-auto flex-shrink-0 no-scrollbar"
-            style={{ borderBottom: `1px solid ${T.border}` }}
-          >
-            {cats.map((c) => {
-              const isActive = cat === c;
-              return (
-                <button
-                  key={c}
-                  onClick={() => pickCategory(c)}
-                  className="rounded-[20px] text-[11px] font-semibold cursor-pointer whitespace-nowrap"
-                  style={{
-                    padding: '5px 12px',
-                    background: isActive ? T.primary : 'white',
-                    color: isActive ? 'white' : T.textMuted,
-                    border: `1px solid ${isActive ? T.primary : T.border}`,
-                  }}
-                >
-                  {c}
-                </button>
-              );
-            })}
-          </div>
-          <main className="flex-1 overflow-y-auto px-3.5 pt-3 pb-20">
-            <div className="text-[15px] font-bold text-text mb-3">故障排除</div>
-            {articles.loading && <LoadingState />}
-            {articles.error && <ErrorState message={articles.error} onRetry={articles.reload} />}
-            {!articles.loading && !articles.error && allArticles.length === 0 && (
-              <EmptyState title="尚無相關文章" />
-            )}
-            {!articles.loading &&
-              !articles.error &&
-              allArticles.map((a) => (
-                <TsCardMobile key={a.slug} a={a} onClick={() => setSelectedSlug(a.slug)} />
-              ))}
-          </main>
-        </>
-      )}
-      <SearchFAB onOpen={() => setSearchOpen(true)} />
-      <MobileNav active="troubleshooting" onNav={onNav} />
-    </div>
-  );
+function Body({ isManager = false }: Props) {
+  const [version, setVersion] = useState(0);
+  const articles = useApi<ArticleListItem[]>((signal) => fetchArticles({ index: true }, signal), [version]);
+  const { id, select } = useDetail('troubleshooting', !!articles.data);
+  // 看完文章或編輯完回到列表時重新讀取，才會看到剛才的新增、修改或刪除
+  const [last, setLast] = useState(id);
+  if (last !== id) {
+    setLast(id);
+    if (!id) setVersion((n) => n + 1);
+  }
+  if (id && isEditorTarget(id)) {
+    return isManager ? <ArticleEditor key={id} target={id} /> : (
+      <div className="cfg-frame cfg-body"><ErrorState message="只有開發者和管理員可以編輯文章。" /></div>
+    );
+  }
+  if (id) return <ArticleView key={id} slug={id} canEdit={isManager} />;
+  return <Home articles={articles} canEdit={isManager} onOpen={select} />;
 }
 
 export default function Troubleshooting(props: Props) {
+  const { onNav, onLogout, isAdmin, onAdminClick } = props;
   const isMobile = useIsMobile();
-  return isMobile ? <TroubleshootingMobile {...props} /> : <TroubleshootingDesktop {...props} />;
+  return (
+    <div className="w-full h-full flex flex-col bg-bg font-sans">
+      <TopBar />
+      <NavHeader active="troubleshooting" onNav={onNav} onLogout={onLogout} isAdmin={isAdmin}
+        onAdminClick={onAdminClick} mobile={isMobile} />
+      <main className="flex-1 overflow-y-auto">
+        <div className="cfg-page ts-page"><Body {...props} /></div>
+      </main>
+      {isMobile && <MobileNav active="troubleshooting" onNav={onNav} />}
+    </div>
+  );
 }

@@ -412,6 +412,9 @@ export const fetchIssues = (
   return api.get<Issue[]>(`/api/issues${qs ? `?${qs}` : ''}`, signal);
 };
 
+export const fetchIssue = (id: string, signal?: AbortSignal) =>
+  api.get<Issue>(`/api/issues/${encodeURIComponent(id)}`, signal);
+
 export const fetchIssueStats = (signal?: AbortSignal) =>
   api.get<IssueStats>('/api/issues/stats', signal);
 
@@ -443,17 +446,7 @@ export interface IssueAttachment extends ArticleAttachment {
 }
 
 export async function fetchIssueAttachment(issueId: string, name: string, signal?: AbortSignal) {
-  const path = `/api/issues/attachments/${encodeURIComponent(issueId)}/${encodeURIComponent(name)}`;
-  const token = auth.getToken();
-  const response = await fetch(API_BASE + path, {
-    headers: token ? { Authorization: `Bearer ${token}` } : {},
-    signal,
-  });
-  if (!response.ok) {
-    handleUnauthorized(response.status, path, !!token);
-    throw new ApiError(response.status, '無法讀取附件');
-  }
-  return response.blob();
+  return fetchFile(`/api/issues/attachments/${encodeURIComponent(issueId)}/${encodeURIComponent(name)}`, signal);
 }
 
 export const fetchIssueAttachments = (issueId: string, signal?: AbortSignal) =>
@@ -780,6 +773,24 @@ export interface ArticleListItem {
   tags: string[];
   related_config_keys: string[];
   snippet: string;
+  /** 草稿只有開發者以上看得到 */
+  status?: 'draft' | 'published';
+  /** 由哪一筆異常回報寫成 */
+  source_issue?: string;
+  /** 步驟數；Markdown 寫的舊文章為 0 */
+  steps?: number;
+  /** 列表縮圖的檔名 */
+  cover?: string;
+}
+
+/** 在網站上編輯的文章結構。image 是 images 裡的檔名；unsure 為 AI 寫的、作者還沒確認。 */
+export interface ArticleContent {
+  symptoms: string;
+  errors: { text: string; image: string; unsure?: boolean }[];
+  causes: { text: string; unsure?: boolean }[];
+  steps: { title: string; action: string; expected: string; image: string; unsure?: boolean }[];
+  /** warning：AI 認為圖片上可能還看得到的資料種類 */
+  images: { name: string; caption: string; warning?: string }[];
 }
 
 export interface ArticleAttachment {
@@ -794,6 +805,12 @@ export interface ArticleFull extends ArticleListItem {
   raw_body: string;
   html_body: string;
   attachments: ArticleAttachment[];
+  /** null 為 Markdown 寫的舊文章 */
+  content?: ArticleContent | null;
+  /** 儲存時帶回，用來發現別人剛改過 */
+  revision?: string;
+  solved_count?: number;
+  solved_by_me?: boolean;
 }
 
 export const fetchArticles = (
@@ -811,9 +828,96 @@ export const fetchArticles = (
 export const fetchArticle = (slug: string, signal?: AbortSignal) =>
   api.get<ArticleFull>(`/api/troubleshooting/articles/${encodeURIComponent(slug)}`, signal);
 
-/** 附件圖片的直接網址（此路由不需驗證，可直接放進 img src）。 */
-export const attachmentUrl = (slug: string, name: string) =>
-  `${API_BASE}/api/troubleshooting/attachments/${encodeURIComponent(slug)}/${encodeURIComponent(name)}`;
+/** 文章圖片的路徑。讀取需要登入，不能直接放進 img src，請用 <PrivateImage>。 */
+export const articleImagePath = (slug: string, name: string) =>
+  `/api/troubleshooting/attachments/${encodeURIComponent(slug)}/${encodeURIComponent(name)}`;
+
+/** 帶登入權杖讀取檔案 */
+async function fetchFile(path: string, signal?: AbortSignal): Promise<Blob> {
+  const token = auth.getToken();
+  const response = await fetch(API_BASE + path, {
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
+    signal,
+  });
+  if (!response.ok) {
+    handleUnauthorized(response.status, path, !!token);
+    throw new ApiError(response.status, '無法讀取檔案');
+  }
+  return response.blob();
+}
+
+export const fetchArticleImage = (path: string, signal?: AbortSignal) => fetchFile(path, signal);
+
+export interface ArticleInput {
+  title: string;
+  category: string;
+  tags: string[];
+  related_config_keys: string[];
+  product: string;
+  version: string;
+  verified_at: string;
+  source_issue: string;
+  status: 'draft' | 'published';
+  /** 二擇一：圖文步驟，或 Markdown 內文 */
+  content?: ArticleContent;
+  body?: string;
+  revision?: string;
+}
+
+/** 新增（slug 為空字串）或更新文章；新圖片和文章一起送出，其中一項失敗就都不會寫入。 */
+export function saveArticle(slug: string, article: ArticleInput, images: { name: string; blob: Blob }[] = []) {
+  const form = new FormData();
+  form.append('article', JSON.stringify(article));
+  images.forEach(({ name, blob }) => form.append('images', blob, name));
+  const path = '/api/troubleshooting/articles' + (slug ? '/' + encodeURIComponent(slug) : '');
+  return sendForm<{ slug: string; revision: string }>(slug ? 'PUT' : 'POST', path, form);
+}
+
+export const deleteArticle = (slug: string) =>
+  api.del<void>(`/api/troubleshooting/articles/${encodeURIComponent(slug)}`);
+
+export const markArticleSolved = (slug: string) =>
+  api.post<void>(`/api/troubleshooting/articles/${encodeURIComponent(slug)}/solved`);
+
+// ── AI 寫文章草稿 ─────────────────────────────────────────────────────
+export interface ArticleAiConfig {
+  enabled: boolean;
+  max_images?: number;
+  max_chars?: number;
+  /** 今天還能用幾次 */
+  remaining?: number;
+  demo?: boolean;
+}
+
+/** 每段的來源：作者寫的、圖片上看到的、AI 補的 */
+export type ArticleBasis = 'author' | 'image' | 'guess';
+
+/** image 是圖片編號，從 1 開始；0 為沒有 */
+export interface ArticleAiDraft {
+  title: string;
+  category: string;
+  symptoms: string;
+  errors: { text: string; image: number }[];
+  causes: { text: string; basis: ArticleBasis }[];
+  steps: { title: string; action: string; expected: string; image: number; basis: ArticleBasis }[];
+  captions: string[];
+  config_keys: string[];
+  tags: string[];
+  questions: { question: string; options: string[] }[];
+  /** 圖片上可能還看得到的資料 */
+  privacy: { image: number; kind: string }[];
+  /** 草稿文字裡可能不該公開的資料種類 */
+  text_privacy: string[];
+}
+
+export const fetchArticleAiConfig = (signal?: AbortSignal) =>
+  api.get<ArticleAiConfig>('/api/troubleshooting/ai/config', signal);
+
+/** images 為 JPEG 的 base64 */
+export const createArticleAiDraft = (
+  data: { problem: string; solution: string; product: string; version: string; images: string[] },
+  signal?: AbortSignal
+) => api.post<ArticleAiDraft>('/api/troubleshooting/ai/draft', data, signal);
 
 export const fetchArticleAttachments = (slug: string, signal?: AbortSignal) =>
   api.get<ArticleAttachment[]>(
@@ -837,9 +941,6 @@ export const deleteArticleAttachment = (slug: string, filename: string) =>
   api.del<void>(
     `/api/troubleshooting/articles/${encodeURIComponent(slug)}/attachments/${encodeURIComponent(filename)}`
   );
-
-export const fetchCategories = (signal?: AbortSignal) =>
-  api.get<string[]>('/api/troubleshooting/categories', signal);
 
 /** 版本變更條目，依種類分組（後端由 ### 分區解析）。 */
 export interface ReleaseNotes {

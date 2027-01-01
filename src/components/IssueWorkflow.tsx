@@ -1,4 +1,3 @@
-import { downloadBlob } from '../download';
 import { useState } from 'react';
 import {
   auth, fetchRequirements, fetchVersions, issueAssignees, reopenIssue, requirementTitle, updateIssue, type Issue, type IssueStatus,
@@ -103,25 +102,6 @@ function FollowUp({issue, onUpdated}: Props) {
   </div>;
 }
 
-function exportDraft(issue: Issue) {
-  // 不帶入回報者、客戶現場描述、留言或附件。自由文字先以縮排區塊呈現。
-  const block = (text?: string) => (text || '待補充').split(/\r\n?|\n/).map(line => '    ' + line).join('\n');
-  const markdown = [
-    '---',
-    'title: ' + JSON.stringify('待審核 · ' + issue.title),
-    'category: 待審核',
-    'product: ' + JSON.stringify(softwareOf(issue.software || '')?.label ?? ''),
-    'version: ' + JSON.stringify(issue.fixed_version || ''),
-    'related_config_keys: ' + JSON.stringify(issue.related_config_key ? [issue.related_config_key] : []),
-    '---', '',
-    '發布前請移除可識別資訊、確認適用版本並補上驗證日期。', '',
-    '## 問題原因', '', block(issue.cause), '',
-    '## 處理方式', '', block(issue.resolution), '',
-    '## 如何驗證', '', '待補充', '',
-  ].join('\n');
-  downloadBlob(new Blob([markdown], {type:'text/markdown;charset=utf-8'}), 'draft-' + issue.id + '.md');
-}
-
 export function IssueWorkflow({issue, onUpdated, canManage}: Props & {canManage?: boolean}) {
   const [editing,setEditing] = useState(false);
   const props = {issue,onUpdated};
@@ -160,8 +140,8 @@ export function IssueWorkflow({issue, onUpdated, canManage}: Props & {canManage?
       </div>)}
     </details>}
     {canManage && !editing && issue.status === 'resolved' && issue.resolution && <div className="mt-3">
-      <button className="text-accent font-semibold" onClick={() => exportDraft(issue)}>匯出知識庫草稿</button>
-      <p className="mt-1 text-xs">只下載 Markdown。發布前請審核內容並移除可識別資訊。</p>
+      <a className="text-accent font-semibold" href={hrefFor('troubleshooting', ':new:' + issue.id)}>寫成故障排除文章</a>
+      <p className="mt-1 text-xs">帶入標題、原因與處理方式，不帶入回報者、現場描述、留言與附件。</p>
     </div>}
     {editing && canManage && <Editor {...props} cancel={() => setEditing(false)} />}
     {!editing && issue.status === 'resolved' && issue.reporter === auth.getUsername() && <FollowUp {...props} />}

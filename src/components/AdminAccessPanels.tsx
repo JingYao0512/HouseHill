@@ -185,7 +185,7 @@ export function AiAccessPanel() {
     <div className="max-w-[760px]">
       <PanelHeader
         title="AI 權限"
-        subtitle="只有開啟的帳號能使用「AI 智慧建立」，管理員也需要自己開啟。變更立即生效；沒有權限的人仍可手動提出需求。"
+        subtitle="只有開啟的帳號能使用 AI，管理員也需要自己開啟。所有人可用來提出需求；開發者和管理員還能用來寫故障排除文章，兩者共用每天的次數。變更立即生效。"
       />
       {loading && <LoadingState />}
       {error && <ErrorState message={error} onRetry={reload} />}

@@ -27,8 +27,10 @@ function useKeyboardInset(): CSSProperties | undefined {
  * 表單視窗。用原生 <dialog> 鎖定焦點；Esc、點背景、✕ 與 Android 返回鍵都只呼叫 onClose，
  * 由呼叫端決定要不要先確認再關閉。內容要在開啟後取得焦點時，請用 useEffect（不要用 autoFocus）。
  */
-export default function Dialog({ title, onClose, footer, children }: {
+export default function Dialog({ title, onClose, footer, wide = false, children }: {
   title: string;
+  /** 放大圖片等需要寬度的內容 */
+  wide?: boolean;
   onClose: () => void;
   footer: ReactNode;
   children: ReactNode;
@@ -60,7 +62,7 @@ export default function Dialog({ title, onClose, footer, children }: {
       tabIndex={-1}
       aria-labelledby={titleId}
       style={inset}
-      className="m-auto p-0 w-[min(640px,calc(100vw-1rem))] max-w-none max-h-[calc(100dvh-1rem)] sm:max-h-[88dvh] overflow-y-auto overflow-x-hidden scrollbar-thin scroll-pt-16 scroll-pb-24 rounded-[14px] bg-white text-text shadow-xl outline-none backdrop:bg-slate-900/45"
+      className={(wide ? 'w-[min(980px,calc(100vw-1rem))]' : 'w-[min(640px,calc(100vw-1rem))]') + ` m-auto p-0 max-w-none max-h-[calc(100dvh-1rem)] sm:max-h-[88dvh] overflow-y-auto overflow-x-hidden scrollbar-thin scroll-pt-16 scroll-pb-24 rounded-[14px] bg-white text-text shadow-xl outline-none backdrop:bg-slate-900/45`}
       onKeyDown={(e) => {
         // 輸入法用 Esc 取消選字、下拉選單用 Esc 收合，都交給瀏覽器處理
         if (e.key !== 'Escape' || e.nativeEvent.isComposing || e.target instanceof HTMLSelectElement) return;

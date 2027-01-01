@@ -1,7 +1,7 @@
 import { useState, useRef, useCallback } from 'react';
 import { T } from '../tokens';
+import { PrivateImage } from './PrivateImage';
 import {
-  attachmentUrl,
   uploadArticleAttachment,
   deleteArticleAttachment,
   ApiError,
@@ -180,13 +180,13 @@ export function ArticleImages({ slug, attachments, canEdit, onChanged, dense }: 
         >
           {images.map((img) => (
             <div key={img.name} className="relative" style={{ aspectRatio: '1 / 1' }}>
-              <img
-                src={attachmentUrl(slug, img.name)}
-                alt={img.name}
+              <button
                 onClick={() => setLightbox(img)}
-                className="w-full h-full cursor-pointer"
-                style={{ objectFit: 'cover', borderRadius: 8, border: `1px solid ${T.border}` }}
-              />
+                aria-label={`放大 ${img.name}`}
+                className="block w-full h-full overflow-hidden rounded-[8px] border border-border"
+              >
+                <PrivateImage slug={slug} name={img.name} alt={img.name} className="w-full h-full object-cover" />
+              </button>
               {canEdit && (
                 <button
                   onClick={() => remove(img.name)}
@@ -217,11 +217,8 @@ export function ArticleImages({ slug, attachments, canEdit, onChanged, dense }: 
           className="fixed inset-0 z-50 flex flex-col items-center justify-center p-6 cursor-zoom-out"
           style={{ background: 'rgba(15,23,42,.88)' }}
         >
-          <img
-            src={attachmentUrl(slug, lightbox.name)}
-            alt={lightbox.name}
-            style={{ maxWidth: '100%', maxHeight: '82vh', objectFit: 'contain', borderRadius: 8 }}
-          />
+          <PrivateImage slug={slug} name={lightbox.name} alt={lightbox.name}
+            className="max-w-full max-h-[82vh] object-contain rounded-[8px]" />
           <div className="mt-3 text-[12px]" style={{ color: 'rgba(255,255,255,0.75)' }}>
             {lightbox.name}
             {lightbox.size_display ? ` · ${lightbox.size_display}` : ''}

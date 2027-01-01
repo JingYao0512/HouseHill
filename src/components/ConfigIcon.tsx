@@ -27,7 +27,7 @@ const mouths = {
   sleep: art(P('n', 'M-12 0q3 3 6 0M6 0q3 3 6 0'), P('n', 'M-3 6q3 2.5 6 0')),
 };
 const eyes = art(E(-8, 0, 2.7, 3.5, 'k'), E(8, 0, 2.7, 3.5, 'k'), C(-7, -1.3, 1.1, 'e'), C(9, -1.3, 1.1, 'e'));
-const F = (x: number, y: number, scale = 1, mood: keyof typeof mouths = 'smile') =>
+export const F = (x: number, y: number, scale = 1, mood: keyof typeof mouths = 'smile') =>
   <g className="f" transform={`translate(${x} ${y}) scale(${scale})`}>
     {E(-14, 5.5, 4, 2.5, 'ck')}{E(14, 5.5, 4, 2.5, 'ck')}{mood !== 'sleep' && eyes}{mouths[mood]}
   </g>;
@@ -111,16 +111,27 @@ const icons: Record<string, ReactNode> = {
   'system.version': art(SH(32), R(15,36,66,50,9,'m'), P('n','M48 22v0'), R(9,24,78,19,8,'l'), P('y','M43 24h10v19H43z'), P('y','M48 24q-20 2-19-10 6-9 19 10 13-19 19-10 1 12-19 10z'), F(48,62,1.1,'open')),
   'system.log': art(SH(32), R(9,8,54,76,10,'m'), R(20,17,36,58,5,'w'), P('n d2','M28 29h20M28 39h20M28 49h10'), P('y','M38 76q8-6 8-20a19 19 0 0 1 38 0q0 14 8 20z'), P('n','M59 82q6 6 12 0'), F(65,58,.78,'wow')),
   'retired.pages': art(SH(30), R(8,14,80,68,12,'l'), P('m','M8 32v-6a12 12 0 0 1 12-12h56a12 12 0 0 1 12 12v6z'), F(48,54,1.15,'sleep'), C(19,23,2.2,'e'), C(27,23,2.2,'e')),
+  // 故障排除
+  'fix.hardware': art(SH(30), R(12,34,72,50,11,'m'), P('n','M34 34v-8a6 6 0 0 1 6-6h16a6 6 0 0 1 6 6v8M12 52h72'), R(41,46,14,12,4,'y'), F(48,69,.85,'open')),
+  'fix.network': art(SH(24), P('n d2 th','M20 27a40 40 0 0 1 56 0M31 38.5a25 25 0 0 1 34 0'), R(16,50,64,34,11,'m'), F(48,65,.95), C(27,67,2.8,'g'), C(69,67,2.8,'y')),
+  'fix.pacs': art(SH(34), R(6,30,38,54,8,'l'), P('cross sm','M25 36v10M20 41h10'), F(25,62,.72), R(52,44,38,18,6,'m'), R(52,65,38,19,6,'l'), F(71,51,.6,'open'), P('dash2','M27 24q4-14 22-14t24 28')),
+  'fix.security': art(SH(26), P('n th','M31 46V30a17 17 0 0 1 34 0v16'), R(18,42,60,44,13,'m'), F(48,61,1.05,'open'), HI('M26 60v-4q0-7 7-7')),
+  'fix.healed': art(SH(26), P('y','M48 8l11.5 24 26.5 3.5-19.5 18.5 5 26.5L48 67.5 24.5 80.5l5-26.5L10 35.5 36.5 32z'), F(48,46,1.05,'open'), ST(84,16,.9), ST(12,18,.7)),
+  'fix.run': art(P('n d2','M4 40h12M2 52h12M6 64h10'), G('rotate(8 52 44)', R(28,8,48,60,12,'m'), R(35,15,34,37,7,'w'), F(52,31,.9,'open')), P('n','M38 68 28 82l-7-3M58 70l10 12 8-2M76 40l10-8M28 44l-8 8')),
+  'fix.search': art(SH(24), P('n','M64 62l8 8'), G('rotate(45 78 76)', R(66,70,28,13,6.5,'y')), C(41,40,33,'m'), C(41,40,23,'w'), F(41,40,1,'wow')),
   'retired.links': art(P('m','M8 40h22a16 16 0 0 1 0 34H8z'), P('n','M4 57h4M46 50h8M46 64h8'), F(26,55,.72,'sleep'), P('l','M92 40H78a16 16 0 0 0 0 34h14z'), Z(50,24)),
 };
 
-/** name：第一層代碼，或「第一層.第二層」。管理員自訂的第二層沒有專屬圖示，沿用第一層的。 */
-export function ConfigIcon({ name, className = '' }: { name: string; className?: string }) {
+/**
+ * name：第一層代碼，或「第一層.第二層」。管理員自訂的第二層沒有專屬圖示，沿用第一層的。
+ * 顏色跟著第一層；fix.* 是故障排除用的圖示，由 color 指定要用哪一類的顏色。
+ */
+export function ConfigIcon({ name, color, className = '' }: { name: string; color?: string; className?: string }) {
   const category = name.split('.')[0];
   const has = (key: string) => Object.prototype.hasOwnProperty.call(icons, key);
   const key = has(name) ? name : has(category) ? category : 'unsorted';
   return (
-    <span className={'cfg-icon ' + className} data-cat={category} aria-hidden="true">
+    <span className={'cfg-icon ' + className} data-cat={color ?? category} aria-hidden="true">
       <svg viewBox="0 0 96 96">{icons[key]}</svg>
     </span>
   );
